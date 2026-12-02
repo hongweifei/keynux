@@ -1,30 +1,30 @@
 #!/bin/bash
-# Keynux 镜像构建：产出可直接写入 microSD 的 aarch64 镜像。
+# Keynux 镜像构建：产出可写入多款 H700 掌机的统一 aarch64 镜像。
 #
 # 运行环境：Arch Linux aarch64（推荐），或 x86_64 + binfmt/qemu-user-static。
 # 依赖：base-devel、arch-install-scripts、qemu-user-static（跨架构时）、dosfstools、
 #       e2fsprogs、util-linux、curl。
 #
-# 机型参数从 data/devices/<DEVICE>.conf 读取，脚本只保留机型白名单与构建流程。
+# 机型描述放在 data/devices/*.conf。镜像默认包含全部机型，启动时由 U-Boot
+# 通过 FDTDIR 选择当前板型的 DTB，运行时的 Keynux 再按设备树标识加载对应 profile。
 #
 # 关键变量：
-#   DEVICE=rg35xx-h|rg35xx-plus|rg35xx-sp|rg35xx-2024   目标机型
-#   PANEL_VARIANT=rev6   选择机型描述中的 rev6 面板设备树
+#   DEVICES=rg35xx-h,rg35xx-plus   只构建指定机型；为空时构建全部
 #   KEYNUX_SRC=仓库根目录
 #   KEYNUX_UBOOT=u-boot-sunxi-with-spl.bin 的路径（可选，见 docs/04-build-and-flash.md）
 #   KEYNUX_KERNEL_PKG=预编译内核包路径（可选，用于带 DE33/TCON/面板补丁的内核）
-#   KEYNUX_DTB=设备树文件名（可选，覆盖机型描述中的设备树）
 #   SIZE_MB=4096  镜像容量
 set -euo pipefail
 
 KEYNUX_SRC=${KEYNUX_SRC:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$KEYNUX_SRC/image/device-profile.sh"
-DEVICE=${DEVICE:-rg35xx-h}
+. "$KEYNUX_SRC/image/boot-files.sh"
 WORK=${WORK:-$KEYNUX_SRC/build/image}
-OUT=${OUT:-$KEYNUX_SRC/build/keynux-${DEVICE}.img}
+OUT=${OUT:-$KEYNUX_SRC/build/keynux-multi.img}
 SIZE_MB=${SIZE_MB:-4096}
 ALARM_MIRROR=${ALARM_MIRROR:-https://mirror.archlinuxarm.org}
 ROOT=$WORK/root
+PROFILE_DIR=$KEYNUX_SRC/data/devices
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m错误:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -32,22 +32,31 @@ die() { printf '\033[1;31m错误:\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "此操作需要 root 权限，用于 chroot 与 loop 设备"
 command -v pacstrap >/dev/null || command -v pacman >/dev/null || die "pacman 或 arch-install-scripts 未安装"
 
-case "$DEVICE" in
-  rg35xx-h|rg35xx-plus|rg35xx-sp|rg35xx-2024) ;;
-  *) die "未识别的机型 $DEVICE" ;;
-esac
+make_profiles() {
+  PROFILES=()
+  if [ -n "${DEVICES:-}" ]; then
+    local id profile
+    for id in ${DEVICES//,/ }; do
+      profile=$PROFILE_DIR/$id.conf
+      [ -f "$profile" ] || die "机型描述文件缺失 $profile"
+      PROFILES+=("$profile")
+    done
+  else
+    mapfile -t PROFILES < <(profile_paths "$PROFILE_DIR")
+  fi
+  [ "${#PROFILES[@]}" -gt 0 ] || die "没有可用的机型描述：$PROFILE_DIR"
 
-PROFILE=$KEYNUX_SRC/data/devices/${DEVICE}.conf
-[ -f "$PROFILE" ] || die "机型描述文件缺失 $PROFILE"
-DEVICE_NAME=$(profile_value "$PROFILE" name)
-[ -n "$DEVICE_NAME" ] || die "机型描述缺少 name 字段：$PROFILE"
-if [ "${PANEL_VARIANT:-}" = "rev6" ]; then
-  PROFILE_DTB=$(profile_dtb "$PROFILE" rev6)
-else
-  PROFILE_DTB=$(profile_dtb "$PROFILE" base)
-fi
-DTB=${KEYNUX_DTB:-$PROFILE_DTB}
-[ -n "$DTB" ] || die "机型描述缺少设备树字段：$PROFILE"
+  local profile id
+  local -A seen=()
+  for profile in "${PROFILES[@]}"; do
+    id=$(profile_value "$profile" id) || die "机型描述无法读取：$profile"
+    [ -n "$id" ] || die "机型描述缺少 id：$profile"
+    [ -z "${seen[$id]:-}" ] || die "机型 id 重复：$id"
+    seen[$id]=1
+    [ -n "$(profile_dtb "$profile" base)" ] ||
+      die "机型描述缺少 dtb：$profile"
+  done
+}
 
 prepare_rootfs() {
   mkdir -p "$WORK"
@@ -117,9 +126,17 @@ install_kernel_package() {
 }
 
 configure_system() {
-  log "写入系统配置（${DEVICE_NAME}）"
-  install -Dm644 "$PROFILE" "$ROOT/etc/keynux/devices/${DEVICE}.conf"
-  printf '%s\n' "$DEVICE" > "$ROOT/etc/keynux/device"
+  log "写入多机型系统配置（${#PROFILES[@]} 个机型）"
+  # 机型描述由 keynux-devices 安装到 /usr/share；清理旧版单机型固定值。
+  rm -rf "$ROOT/etc/keynux/devices"
+  rm -f "$ROOT/etc/keynux/device"
+  install -d "$ROOT/etc/keynux"
+  local profile id
+  for profile in "${PROFILES[@]}"; do
+    id=$(profile_value "$profile" id)
+    [ -f "$ROOT/usr/share/keynux/devices/$id.conf" ] ||
+      die "keynux-devices 未安装机型描述：$id"
+  done
   install -Dm644 "$KEYNUX_SRC/build/fonts/KeynuxSans.otf" \
     "$ROOT/usr/share/fonts/keynux/KeynuxSans.otf"
   install -Dm644 "$KEYNUX_SRC/data/session/99-keynux-fonts.conf" \
@@ -143,8 +160,16 @@ configure_system() {
   "
 }
 
+image_cleanup() {
+  set +e
+  mountpoint -q "$WORK/mnt/boot" && umount "$WORK/mnt/boot"
+  mountpoint -q "$WORK/mnt" && umount "$WORK/mnt"
+  [ -n "${IMAGE_LOOP:-}" ] && losetup -d "$IMAGE_LOOP"
+}
+
 make_image() {
   log "创建 ${SIZE_MB}MiB 磁盘镜像"
+  trap image_cleanup EXIT
   mkdir -p "$(dirname "$OUT")"
   rm -f "$OUT"
   truncate -s "${SIZE_MB}M" "$OUT"
@@ -155,6 +180,7 @@ start=8MiB, size=128MiB, type=c, bootable
 type=83
 PART
   LOOP=$(losetup -Pf --show "$OUT")
+  IMAGE_LOOP=$LOOP
   mkfs.vfat -F 32 -n KEYNUX_BOOT "${LOOP}p1" >/dev/null
   mkfs.ext4 -q -L KEYNUX_ROOT "${LOOP}p2"
   mkdir -p "$WORK/mnt"
@@ -167,19 +193,7 @@ PART
 
   ROOT_UUID=$(blkid -s PARTUUID -o value "${LOOP}p2")
   log "写入引导配置 root=PARTUUID=$ROOT_UUID"
-  mkdir -p "$WORK/mnt/boot/extlinux"
-  cat > "$WORK/mnt/boot/extlinux/extlinux.conf" <<BOOT
-DEFAULT keynux
-PROMPT 0
-TIMEOUT 0
 
-LABEL keynux
-  LINUX /Image
-  FDT /dtbs/${DTB}
-  APPEND root=PARTUUID=${ROOT_UUID} rw rootwait quiet loglevel=4 console=tty1
-BOOT
-
-  mkdir -p "$WORK/mnt/boot/dtbs"
   KERNEL_IMAGE=$(find "$WORK/mnt/boot" -maxdepth 1 -name 'vmlinuz-*' | head -1)
   if [ -z "$KERNEL_IMAGE" ] && [ -f "$WORK/mnt/boot/Image" ]; then
     KERNEL_IMAGE=$WORK/mnt/boot/Image
@@ -187,18 +201,14 @@ BOOT
   if [ -n "$KERNEL_IMAGE" ] && [ "$KERNEL_IMAGE" != "$WORK/mnt/boot/Image" ]; then
     cp "$KERNEL_IMAGE" "$WORK/mnt/boot/Image"
   fi
-  [ -n "$KERNEL_IMAGE" ] || log "警告: 未找到内核镜像，启动分区缺少 Image"
+  [ -n "$KERNEL_IMAGE" ] || die "未找到内核镜像，启动分区缺少 Image"
 
-  DTB_PATH=$(find "$WORK/mnt/boot" "$WORK/mnt/usr/lib/modules" \
-    -name "${DTB}" 2>/dev/null | head -1)
-  if [ -n "$DTB_PATH" ]; then
-    cp "$DTB_PATH" "$WORK/mnt/boot/dtbs/${DTB}"
-  else
-    log "警告: 未找到 ${DTB}，请确认内核包含 H700 设备树"
-  fi
+  log "装配 ${#PROFILES[@]} 个机型的设备树"
+  boot_install "$WORK/mnt" "$WORK/mnt/boot" "$PROFILE_DIR"
+  boot_write_extlinux "$WORK/mnt/boot" "$ROOT_UUID"
 
   if [ -n "${KEYNUX_UBOOT:-}" ]; then
-    log "写入引导程序 $KEYNUX_UBOOT"
+    log "写入引导程序 $KEYNUX_UBOOT；多机型镜像应保留目标卡引导区"
     dd if="$KEYNUX_UBOOT" of="$LOOP" bs=1024 seek=8 conv=notrunc status=none
   else
     log "未提供 KEYNUX_UBOOT，保留原卡引导区（详见 docs/04-build-and-flash.md）"
@@ -206,10 +216,13 @@ BOOT
 
   umount "$WORK/mnt/boot" "$WORK/mnt"
   losetup -d "$LOOP"
+  IMAGE_LOOP=
+  trap - EXIT
   log "完成: $OUT"
 }
 
 trap - EXIT
+make_profiles
 prepare_rootfs
 mount_chroot
 install_base

@@ -128,7 +128,7 @@ stateDiagram-v2
 镜像构建仍负责分区、引导链、内核与首次安装。`keynux-update` 只处理已经运行的系统：
 
 - 更新范围仅限根文件系统中的包；8MiB 引导前缀、FAT32 启动分区的 `extlinux.conf` 与 U-Boot 保持原状。
-- 如果更新包包含内核包，`pacman` 会更新 `/boot` 下的内核与模块；引导项由镜像构建时写入，升级内核后需要确认 `extlinux.conf` 的 `LINUX` 与 `FDT` 仍指向正确文件。
+- 如果更新包包含内核包，`pacman` 会更新 `/boot` 下的内核与模块；引导项由镜像构建时写入，升级内核后需要确认 `extlinux.conf` 的 `LINUX` 与 `FDTDIR /dtbs` 仍然有效，且启动分区包含新内核对应的全部机型 DTB。
 
 ## 运维建议
 

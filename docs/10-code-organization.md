@@ -25,7 +25,7 @@ data/devices/         机型描述
 data/update/          离线更新命令与 manifest 示例
 third_party/          LVGL 源码与 lv_conf.h
 packages/             Arch 包定义
-image/                镜像构建
+image/                镜像构建：机型发现、启动分区装配、镜像生成
 tests/                无头与设备侧检查
 docs/                 设计与验收文档
 ```

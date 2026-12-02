@@ -1,0 +1,71 @@
+#!/bin/bash
+# 多机型镜像装配回归：DTB 收集、启动分区布局与 extlinux 配置。
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+. "$ROOT/image/device-profile.sh"
+. "$ROOT/image/boot-files.sh"
+
+PROFILE_DIR=$ROOT/data/devices
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+PASS=0
+FAIL=0
+ok() { PASS=$((PASS + 1)); printf '  ok  %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; }
+check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 $3，实际 $2）"; fi; }
+log() { :; }
+
+EXPECTED="sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dtb
+sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb
+sun50i-h700-anbernic-rg35xx-plus-rev6-panel.dtb
+sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb"
+
+check "机型 id 数量" "$(profile_ids "$PROFILE_DIR"/*.conf | sort -u | wc -l)" "4"
+check "DTB 去重数量" "$(boot_collect_dtbs "$PROFILE_DIR" | wc -l)" "4"
+for dtb in $EXPECTED; do
+	check "收集 $dtb" "$(boot_collect_dtbs "$PROFILE_DIR" | grep -c "^$dtb$")" "1"
+done
+
+mkdir -p "$WORK/root/usr/lib/modules/test/dtb/allwinner"
+for dtb in $EXPECTED; do
+	printf 'test %s\n' "$dtb" > "$WORK/root/usr/lib/modules/test/dtb/allwinner/$dtb"
+done
+
+boot_install "$WORK/root" "$WORK/root/boot" "$PROFILE_DIR"
+for dtb in $EXPECTED; do
+	check "平铺安装 $dtb" "$([ -f "$WORK/root/boot/dtbs/$dtb" ] && echo yes || echo no)" "yes"
+	check "目录安装 $dtb" "$([ -f "$WORK/root/boot/dtbs/allwinner/$dtb" ] && echo yes || echo no)" "yes"
+done
+
+check "H 引导别名" "$(cmp -s "$WORK/root/boot/dtbs/sun50i-h700-rg35xx-h.dtb" "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb" && echo same)" "same"
+check "SP 引导别名" "$(cmp -s "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-sp.dtb" "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb" && echo same)" "same"
+check "目录引导别名" "$(cmp -s "$WORK/root/boot/dtbs/allwinner/sun50i-h700-rg35xx-plus.dtb" "$WORK/root/boot/dtbs/allwinner/sun50i-h700-anbernic-rg35xx-plus-rev6-panel.dtb" && echo same)" "same"
+check "别名不是符号链接" "$([ ! -L "$WORK/root/boot/dtbs/sun50i-h700-rg35xx-h.dtb" ] && echo yes || echo no)" "yes"
+
+mkdir -p "$WORK/missing/usr/lib/modules/test/dtb"
+for dtb in $EXPECTED; do
+	[ "$dtb" = "sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb" ] && continue
+	printf 'test %s\n' "$dtb" > "$WORK/missing/usr/lib/modules/test/dtb/$dtb"
+done
+if boot_install "$WORK/missing" "$WORK/missing/boot" "$PROFILE_DIR" >/dev/null 2>&1; then
+	bad "缺少设备树时终止装配"
+else
+	ok "缺少设备树时终止装配"
+fi
+
+boot_write_extlinux "$WORK/root/boot" "test-uuid"
+CONF=$WORK/root/boot/extlinux/extlinux.conf
+check "extlinux 入口" "$(grep -c '^LABEL keynux$' "$CONF")" "1"
+check "extlinux FDTDIR" "$(grep -c '^  FDTDIR /dtbs$' "$CONF")" "1"
+check "extlinux 无固定 FDT" "$(grep -c '^  FDT /dtbs/' "$CONF" || true)" "0"
+check "extlinux 根分区" "$(grep -c 'root=PARTUUID=test-uuid' "$CONF")" "1"
+
+check "构建使用多机型变量" "$(grep -c 'DEVICES' "$ROOT/image/build-image.sh")" "3"
+check "构建调用启动装配" "$(grep -c 'boot_install "$WORK/mnt"' "$ROOT/image/build-image.sh")" "1"
+check "构建产物命名" "$(grep -c 'keynux-multi.img' "$ROOT/image/build-image.sh")" "1"
+check "构建不再使用单机型参数" "$(grep -Ec 'PANEL_VARIANT|KEYNUX_DTB|DEVICE=' "$ROOT/image/build-image.sh" || true)" "0"
+
+printf '\n通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

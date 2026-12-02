@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # 读取 data/devices/*.conf 的键值，供镜像构建与测试脚本共用。
 profile_value() {
 	if [ "$#" -ne 2 ] || [ ! -f "$1" ]; then
@@ -19,6 +19,21 @@ profile_value() {
 	' "$1"
 }
 
+profile_paths() {
+	if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
+		return 1
+	fi
+	find "$1" -maxdepth 1 -type f -name '*.conf' | sort
+}
+
+profile_ids() {
+	local profile id
+	for profile in "$@"; do
+		id=$(profile_value "$profile" id) || continue
+		[ -n "$id" ] && printf '%s\n' "$id"
+	done
+}
+
 profile_dtb() {
 	if [ "$#" -ne 2 ]; then
 		return 1
@@ -28,4 +43,15 @@ profile_dtb() {
 	else
 		profile_value "$1" dtb
 	fi
+}
+
+profile_dtbs() {
+	if [ "$#" -ne 1 ]; then
+		return 1
+	fi
+	local key dtb
+	for key in dtb dtb_rev6; do
+		dtb=$(profile_value "$1" "$key") || continue
+		[ -n "$dtb" ] && printf '%s\n' "$dtb"
+	done
 }

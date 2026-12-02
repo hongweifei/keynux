@@ -10,10 +10,10 @@ flowchart TB
     D --> E["makepkg 构建 Keynux 组件包：wm、session、devices、network、services、power、swap、update 与 system/meta"]
     E --> F["系统配置：seatd、keynux.service、账号与组"]
     F --> G["生成 4GiB 镜像：8MiB 偏移 + FAT32 启动分区 + ext4 根分区"]
-    G --> H["复制根文件系统与内核、设备树"]
-    H --> I["写入 extlinux.conf"]
+    G --> H["复制根文件系统、内核与全部机型设备树"]
+    H --> I["写入 FDTDIR /dtbs"]
     I --> J["可选写入 U-Boot"]
-    J --> K["keynux-rg35xx-h.img"]
+    J --> K["keynux-multi.img"]
 ```
 
 ## 主机要求
@@ -30,21 +30,21 @@ flowchart TB
 ## 构建命令
 
 ```sh
-sudo DEVICE=rg35xx-h \
-     KEYNUX_SRC=/path/to/keynux \
+sudo KEYNUX_SRC=/path/to/keynux \
      KEYNUX_UBOOT=/path/to/u-boot-sunxi-with-spl.bin \
      SIZE_MB=4096 \
      ./image/build-image.sh
 ```
 
+默认构建 `data/devices/` 下的全部机型。调试单个机型时设置 `DEVICES=rg35xx-h`；多个机型用逗号分隔。
+
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `DEVICE` | `rg35xx-h` | `rg35xx-h`、`rg35xx-plus`、`rg35xx-sp`、`rg35xx-2024` |
-| `PANEL_VARIANT` | 空 | 设为 `rev6` 时使用机型描述中的 `dtb_rev6` |
+| `DEVICES` | 空 | 只构建指定机型，逗号分隔；为空时构建全部 `data/devices/*.conf` |
 | `KEYNUX_SRC` | 脚本上级目录 | 源码根目录 |
 | `KEYNUX_UBOOT` | 空 | 引导程序镜像，为空时保留目标卡原有引导区 |
 | `KEYNUX_KERNEL_PKG` | 空 | 自编译内核包，用于带面板补丁的内核 |
-| `KEYNUX_DTB` | 空 | 覆盖机型描述中的设备树文件名 |
+| `OUT` | `build/keynux-multi.img` | 输出镜像路径 |
 | `SIZE_MB` | 4096 | 镜像容量，根分区占其余空间 |
 | `ALARM_MIRROR` | 官方镜像站 | 可替换为本地镜像 |
 
@@ -55,17 +55,19 @@ sudo DEVICE=rg35xx-h \
 | 区域 | 内容 | 说明 |
 | --- | --- | --- |
 | 0–8MiB | 引导链 | Allwinner BROM 从 8KiB 偏移读取 boot0，U-Boot 紧随其后 |
-| p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、`dtbs/` |
+| p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、全部机型的 `dtbs/` |
 | p2 | ext4，卷标 `KEYNUX_ROOT` | 完整根文件系统 |
 
-`extlinux/extlinux.conf` 由脚本生成，`root=` 使用 `PARTUUID`，保证卡槽顺序变化时仍能找到根分区：
+`extlinux/extlinux.conf` 由脚本生成，`root=` 使用 `PARTUUID`，保证卡槽顺序变化时仍能找到根分区。`FDTDIR` 让 U-Boot 按当前板型选择设备树：
 
 ```
 LABEL keynux
   LINUX /Image
-  FDT /dtbs/sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb
+  FDTDIR /dtbs
   APPEND root=PARTUUID=<分区 UUID> rw rootwait quiet loglevel=4 console=tty1
 ```
+
+启动分区同时提供 `dtbs/<DTB>` 与 `dtbs/allwinner/<DTB>`，并在两个目录各提供 `sun50i-h700-<机型>.dtb`、`sun50i-h700-anbernic-<机型>.dtb` 两个同名副本，覆盖 U-Boot 在未设置 `fdtfile` 时按 `${soc}-${board}.dtb` 查找的行为。
 
 ## 引导链
 
@@ -79,9 +81,9 @@ flowchart LR
     K --> INIT["systemd → keynux.service"]
 ```
 
-- `boot0` 与 U-Boot 需要针对 H700 与具体机型 DDR 参数构建，属于本仓库之外的前置产物。镜像脚本保留 8MiB 前缀并提供 `KEYNUX_UBOOT` 写入点，引导区内容由外部 U-Boot 提供。
-- 现有 H700 掌机通常已有可用的引导链。把镜像写入原卡时保留前 8MiB 是最直接的验证路径：`dd` 时使用 `seek` 跳过引导区，或先备份原卡前 8MiB 再写回。
-- 需要从零构建时，按目标板补齐 U-Boot 的 DDR 初始化与设备树，产出 `u-boot-sunxi-with-spl.bin` 后用 `KEYNUX_UBOOT` 传入。
+- `boot0` 与 U-Boot 需要针对 H700 与具体机型 DDR 参数构建，属于本仓库之外的前置产物。镜像脚本保留 8MiB 前缀并提供 `KEYNUX_UBOOT` 写入点；写入单一 U-Boot 只适合单板调试，不能保证跨机型引导。
+- 现有 H700 掌机通常已有可用的引导链。把镜像写入原卡时保留前 8MiB 是最直接的跨机型验证路径：`dd` 时使用 `seek` 跳过引导区，或先备份原卡前 8MiB 再写回。
+- 需要从零构建时，按目标板补齐 U-Boot 的 DDR 初始化与设备树，产出 `u-boot-sunxi-with-spl.bin` 后用 `KEYNUX_UBOOT` 传入。要让同一个引导链覆盖全部机型，U-Boot 需要能按板型选择正确的 DDR 配置。
 
 ## 内核与内屏
 
@@ -95,26 +97,27 @@ flowchart LR
 
 因此当前的显示验证路径是 HDMI：H700 的 HDMI 控制器在主线上可用，通过 micro-HDMI 转接可得到 640x480 或 1280x720 输出。内屏显示需要应用上述补丁并自编译内核，用 `KEYNUX_KERNEL_PKG` 装入镜像。
 
-设备树文件由内核包提供。脚本从机型描述读取文件名，再从 `/boot` 或 `/usr/lib/modules` 查找并复制到启动分区；设备树缺失时打印警告并继续，镜像仍可启动到 HDMI。
+设备树文件由内核包提供。脚本遍历全部机型描述，从 `/boot` 或 `/usr/lib/modules` 查找 `dtb` 与 `dtb_rev6`，去重后复制到启动分区；任一机型的设备树缺失时终止构建，避免产出无法覆盖全部机型的镜像。根文件系统内的 `keynux-devices` 安装全部 `/usr/share/keynux/devices/*.conf`，运行时按设备树标识选择摇杆、指针与面板参数。
 
 ## 烧录
 
 ```sh
-# Linux：直接写整卡
-sudo dd if=build/keynux-rg35xx-h.img of=/dev/sdX bs=4M status=progress conv=fsync
+# Linux：写整卡（构建时已通过 KEYNUX_UBOOT 写入引导链）
+sudo dd if=build/keynux-multi.img of=/dev/sdX bs=4M status=progress conv=fsync
 
-# 保留原卡引导区
-sudo dd if=build/keynux-rg35xx-h.img of=/dev/sdX bs=4M skip=2 seek=2 conv=notrunc status=progress
+# 保留原卡引导区（未提供 KEYNUX_UBOOT 时使用）
+sudo dd if=build/keynux-multi.img of=/dev/sdX bs=4M skip=2 seek=2 conv=notrunc status=progress
 ```
 
-Windows 下可用 balenaEtcher 或 Rufus 写整卡；保留引导区的做法需要手工处理偏移。
+Windows 下可用 balenaEtcher 或 Rufus 写整卡；未写入 U-Boot 的镜像需要保留引导区，整卡写入会覆盖原引导链。
 
 首次启动：
 
-1. `seatd` 与 `keynux.service` 已启用，`getty@tty1` 已禁用，避免文本登录界面与合成器占用 tty。
-2. 默认账号 `keynux`，密码 `keynux`，属于 `wheel`、`video`、`input`、`render` 组，`sudo` 免密码。
-3. `keynux-swap.service` 启用 zram 与 `/swapfile`。首次启动创建 512MiB 交换文件，根分区需要至少 512MiB 可用空间；空间不足时 zram 仍会启用，交换文件创建失败。
-4. 网络由 `iwd` 管理，`systemd-resolved` 负责 DNS；`wireless-regdb` 提供监管数据库，RTL8821CS 的 Wi-Fi 固件由 `linux-firmware` 提供。首次连接：
+1. U-Boot 读取 `extlinux.conf`，按 `FDTDIR /dtbs` 与当前板型选择设备树；Keynux 启动后按 `keynux-dt-id` 或 `compatible` 匹配机型描述。无需为每张卡修改配置。
+2. `seatd` 与 `keynux.service` 已启用，`getty@tty1` 已禁用，避免文本登录界面与合成器占用 tty。
+3. 默认账号 `keynux`，密码 `keynux`，属于 `wheel`、`video`、`input`、`render` 组，`sudo` 免密码。
+4. `keynux-swap.service` 启用 zram 与 `/swapfile`。首次启动创建 512MiB 交换文件，根分区需要至少 512MiB 可用空间；空间不足时 zram 仍会启用，交换文件创建失败。
+5. 网络由 `iwd` 管理，`systemd-resolved` 负责 DNS；`wireless-regdb` 提供监管数据库，RTL8821CS 的 Wi-Fi 固件由 `linux-firmware` 提供。首次连接：
 
    ```sh
    keynux-net scan
