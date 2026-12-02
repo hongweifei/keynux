@@ -8,7 +8,7 @@
 #define KX_PKG_DEFAULT_STATUS "/run/keynux/pkg.status"
 #define KX_PKG_DEFAULT_LOG "/var/log/keynux/pkg.log"
 #define KX_PKG_DEFAULT_CATALOG "/usr/share/keynux/apps"
-#define KX_PKG_MAX_FIELDS 8
+#define KX_PKG_MAX_FIELDS 17 /* 命令 + 16 个包名 */
 
 struct kx_pkg_catalog_entry {
 	char id[32];

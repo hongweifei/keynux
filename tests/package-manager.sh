@@ -41,6 +41,11 @@ comment=并发测试
 category=工具
 APP
 touch "$TMP/repo/firefox" "$TMP/repo/mpv" "$TMP/repo/slowpkg"
+i=1
+while [ $i -le 16 ]; do
+	touch "$TMP/repo/bulk$i"
+	i=$((i + 1))
+done
 printf '1.0-1\n' > "$TMP/installed/pacman"
 
 cat > "$TMP/pacman" <<'PACMAN'
@@ -159,6 +164,15 @@ if $PKG upgrade pacman >/dev/null 2>&1; then
 else
 	ok "拒绝更新核心软件包"
 fi
+
+bulk=""
+i=1
+while [ $i -le 16 ]; do
+	bulk="$bulk bulk$i"
+	i=$((i + 1))
+done
+$PKG install $bulk >/dev/null
+check "单次安装 16 个包" "$(ls "$TMP/installed" | grep -c '^bulk')" "16"
 
 if $PKG remove pacman >/dev/null 2>&1; then
 	bad "拒绝卸载非清单软件包"
