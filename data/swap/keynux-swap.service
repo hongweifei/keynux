@@ -1,0 +1,14 @@
+[Unit]
+Description=Keynux zram 与磁盘交换
+After=local-fs.target systemd-modules-load.service
+Before=keynux.service
+ConditionPathExists=/proc/meminfo
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/keynux-swap
+RemainAfterExit=yes
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

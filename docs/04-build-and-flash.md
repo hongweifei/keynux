@@ -8,7 +8,7 @@ flowchart TB
     B --> C["pacman 安装 base、内核、seatd、wvkbd、PipeWire"]
     C --> D["makepkg 构建 wlroots-0.20"]
     D --> E["makepkg 构建 keynux-wm / keynux-session / keynux-system / keynux-meta"]
-    E --> F["系统配置：seatd、iwd、keynux.service"]
+    E --> F["系统配置：seatd、iwd、keynux-swap 与 keynux.service"]
     F --> G["生成 4GiB 镜像：8MiB 偏移 + FAT32 启动分区 + ext4 根分区"]
     G --> H["复制根文件系统与内核、设备树"]
     H --> I["写入 extlinux.conf"]
@@ -113,7 +113,8 @@ Windows 下可用 balenaEtcher 或 Rufus 写整卡；保留引导区的做法需
 
 1. `seatd` 与 `keynux.service` 已启用，`getty@tty1` 已禁用，避免文本登录界面与合成器占用 tty。
 2. 默认账号 `keynux`，密码 `keynux`，属于 `wheel`、`video`、`input`、`render` 组，`sudo` 免密码。
-3. 网络由 `iwd` 管理，`systemd-resolved` 负责 DNS；`wireless-regdb` 提供监管数据库，RTL8821CS 的 Wi-Fi 固件由 `linux-firmware` 提供。首次连接：
+3. `keynux-swap.service` 启用 zram 与 `/swapfile`。首次启动创建 512MiB 交换文件，根分区需要至少 512MiB 可用空间；空间不足时 zram 仍会启用，交换文件创建失败。
+4. 网络由 `iwd` 管理，`systemd-resolved` 负责 DNS；`wireless-regdb` 提供监管数据库，RTL8821CS 的 Wi-Fi 固件由 `linux-firmware` 提供。首次连接：
 
    ```sh
    keynux-net scan
@@ -123,7 +124,7 @@ Windows 下可用 balenaEtcher 或 Rufus 写整卡；保留引导区的做法需
 
    `keynux-net connect` 在终端提示密码；已保存的网络直接连接。`/etc/iwd/main.conf` 开启 `EnableNetworkConfiguration`，DHCP 地址与路由由 iwd 写入，DNS 通过 resolved 的 stub 解析器提供。
 
-4. 蓝牙由 `bluez` + `bluez-utils` 提供，`bluetooth.service` 随多用户目标启动；RTL8821CS 的蓝牙固件由 `linux-firmware` 提供，`uhid` 模块由 `modules-load.d` 在启动时加载，供 BlueZ 创建 HID 输入设备：
+5. 蓝牙由 `bluez` + `bluez-utils` 提供，`bluetooth.service` 随多用户目标启动；RTL8821CS 的蓝牙固件由 `linux-firmware` 提供，`uhid` 模块由 `modules-load.d` 在启动时加载，供 BlueZ 创建 HID 输入设备：
 
    ```sh
    keynux-bt scan 10

@@ -1,0 +1,96 @@
+#!/bin/sh
+# Keynux 交换初始化：先启用 zram，再启用低优先级磁盘交换文件。
+# 服务在每次启动时运行；已有交换设备会跳过，不重复格式化。
+set -eu
+
+CONFIG=${KEYNUX_SWAP_CONFIG:-/etc/keynux/swap.conf}
+if [ -r "$CONFIG" ]; then
+	# shellcheck disable=SC1090
+	. "$CONFIG"
+fi
+
+: "${ZRAM_PERCENT:=50}"
+: "${ZRAM_MIN_MB:=256}"
+: "${ZRAM_MAX_MB:=1024}"
+: "${ZRAM_ALGORITHM:=zstd}"
+: "${ZRAM_PRIORITY:=100}"
+: "${SWAPFILE:=/swapfile}"
+: "${SWAPFILE_MB:=512}"
+: "${SWAPFILE_PRIORITY:=10}"
+
+is_active() {
+	swapon --show=NAME --noheadings 2>/dev/null | grep -Fqx -- "$1"
+}
+
+zram_active() {
+	swapon --show=NAME --noheadings 2>/dev/null | grep -q '^/dev/zram'
+}
+
+zram_size_mb() {
+	mem_kb=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo)
+	[ -n "$mem_kb" ] || return 1
+	size_mb=$((mem_kb * ZRAM_PERCENT / 100 / 1024))
+	[ "$size_mb" -lt "$ZRAM_MIN_MB" ] && size_mb=$ZRAM_MIN_MB
+	[ "$size_mb" -gt "$ZRAM_MAX_MB" ] && size_mb=$ZRAM_MAX_MB
+	printf '%s\n' "$size_mb"
+}
+
+try_zram() {
+	algorithm=$1
+	attempt=0
+	while [ "$attempt" -lt 5 ]; do
+		dev=$(zramctl --find --size "${size_mb}M" \
+			--algorithm "$algorithm" 2>/dev/null) || dev=
+		if [ -n "$dev" ] && [ -b "$dev" ]; then
+			printf '%s\n' "$dev"
+			return 0
+		fi
+		attempt=$((attempt + 1))
+		sleep 1
+	done
+	return 1
+}
+
+setup_zram() {
+	size_mb=$(zram_size_mb)
+
+	if zram_active; then
+		printf 'zram 已启用：%s\n' "$(swapon --show=NAME --noheadings | head -1)"
+		return
+	fi
+
+	modprobe zram num_devices=1 2>/dev/null || true
+	command -v udevadm >/dev/null 2>&1 && udevadm settle --timeout=2 || true
+	dev=$(try_zram "$ZRAM_ALGORITHM") ||
+		dev=$(try_zram lzo-rle) || {
+		printf '错误: 无法创建 zram 设备\n' >&2
+		return 1
+	}
+
+	mkswap "$dev" >/dev/null
+	swapon --priority "$ZRAM_PRIORITY" "$dev"
+	printf 'zram 已启用：%s，%s MiB\n' "$dev" "$size_mb"
+}
+
+setup_swapfile() {
+	[ -n "$SWAPFILE" ] || return
+	[ "$SWAPFILE_MB" -gt 0 ] || return
+	if is_active "$SWAPFILE"; then
+		return
+	fi
+
+	if [ ! -s "$SWAPFILE" ]; then
+		mkdir -p "$(dirname "$SWAPFILE")"
+		if ! fallocate -l "${SWAPFILE_MB}M" "$SWAPFILE" 2>/dev/null; then
+			dd if=/dev/zero of="$SWAPFILE" bs=1M \
+				count="$SWAPFILE_MB" status=none
+		fi
+		chmod 600 "$SWAPFILE"
+		mkswap "$SWAPFILE" >/dev/null
+	fi
+	swapon --priority "$SWAPFILE_PRIORITY" "$SWAPFILE"
+	printf '磁盘交换已启用：%s，%s MiB\n' "$SWAPFILE" "$SWAPFILE_MB"
+}
+
+setup_zram
+setup_swapfile

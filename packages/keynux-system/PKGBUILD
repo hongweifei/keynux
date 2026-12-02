@@ -1,13 +1,14 @@
 pkgname=keynux-system
 pkgver=0.4.0
-pkgrel=1
-pkgdesc="Keynux 机型描述、系统更新、网络与电源基础配置"
+pkgrel=2
+pkgdesc="Keynux 机型描述、系统更新、网络、电源与交换基础配置"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
 depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd' 'pacman'
-  'openssl' 'curl' 'polkit')
+  'openssl' 'curl' 'polkit' 'util-linux' 'kmod')
 source=()
+install=keynux-system.install
 
 package() {
   : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
@@ -29,6 +30,14 @@ package() {
     "$pkgdir/usr/share/polkit-1/rules.d/50-keynux-power.rules"
   install -Dm755 "$KEYNUX_SRC/data/update/keynux-update" \
     "$pkgdir/usr/bin/keynux-update"
+  install -Dm755 "$KEYNUX_SRC/data/swap/keynux-swap" \
+    "$pkgdir/usr/bin/keynux-swap"
+  install -Dm644 "$KEYNUX_SRC/data/swap/keynux-swap.service" \
+    "$pkgdir/usr/lib/systemd/system/keynux-swap.service"
+  install -Dm644 "$KEYNUX_SRC/data/swap/swap.conf" \
+    "$pkgdir/etc/keynux/swap.conf"
+  install -Dm644 "$KEYNUX_SRC/data/swap/90-keynux-swap.conf" \
+    "$pkgdir/etc/sysctl.d/90-keynux-swap.conf"
   for profile in "$KEYNUX_SRC"/data/devices/*.conf; do
     install -Dm644 "$profile" \
       "$pkgdir/usr/share/keynux/devices/$(basename "$profile")"

@@ -18,13 +18,15 @@ meson setup build --buildtype=debug -Dwerror=true
 ninja -C build
 
 sh -n data/session/keynux-session data/session/keynux-launch \
+      data/swap/keynux-swap data/swap/swap.conf \
       data/update/keynux-update tests/smoke.sh tests/device-profiles.sh \
-      tests/update-check.sh tests/package-manager.sh tests/app-profiles.sh
+      tests/update-check.sh tests/package-manager.sh tests/app-profiles.sh \
+      tests/swap.sh
 bash -n image/build-image.sh
 shellcheck data/session/keynux-session data/session/keynux-launch \
-           data/update/keynux-update image/build-image.sh tests/smoke.sh \
-           tests/device-profiles.sh tests/update-check.sh \
-           tests/package-manager.sh tests/app-profiles.sh
+           data/swap/keynux-swap data/update/keynux-update image/build-image.sh \
+           tests/smoke.sh tests/device-profiles.sh tests/update-check.sh \
+           tests/package-manager.sh tests/app-profiles.sh tests/swap.sh
 ```
 
 机型描述与更新清单可以独立于合成器验证：
@@ -34,9 +36,12 @@ sh tests/device-profiles.sh   # 字段、设备树源、面板固件、摇杆标
 sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-run
 sh tests/package-manager.sh   # 清单、安装、卸载、权限拒绝、并发与断连
 sh tests/app-profiles.sh       # 画像覆盖、语法、启动注入与专用配置
+sh tests/swap.sh               # zram、交换文件、服务依赖与打包声明
 ```
 
 `tests/app-profiles.sh` 验证 31 项：8 个首批应用都有画像，画像语法正确，`keynux-launch` 按命令名加载画像并拒绝越界名称，版本化命令回退到主画像，Firefox、Chromium、VLC 的关键环境变量已导出，mpv 与 htop 使用系统配置路径。
+
+`tests/swap.sh` 验证 16 项：交换脚本与配置语法、zram 比例与上限、交换文件大小、zram 与交换文件优先级、服务依赖、`swappiness`、包安装声明与依赖。
 
 `tests/package-manager.sh` 在临时目录编译服务与命令行，用伪造 pacman 维护仓库与已安装集合，不接触宿主系统的包数据库。覆盖 18 项：套接字就绪、初始状态、清单读取、安装落地、卸载移除、核心包拒绝、非清单包拒绝、非法包名、仓库缺失、并发拒绝、慢任务回收、搜索、刷新与断连。
 
@@ -311,6 +316,7 @@ DISPLAY=:0 xterm -geometry 160x60   # 超尺寸窗口，用于验证缩放
 | 满载功耗 | 播放 480p 视频 + 浏览器 | 4W 以内 |
 | 温度 | `cat /sys/class/thermal/thermal_zone*/temp` | 长时间运行低于 75°C |
 | 反复重启 | 连续开关机 20 次 | 每次都能进入合成器 |
+| 交换压力 | `stress-ng --vm 1 --vm-bytes 900M --timeout 60s` | zram 出现数据，系统不触发 OOM，交换文件按低优先级承担溢出 |
 
 长跑脚本可以直接复用 IPC：
 

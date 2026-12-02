@@ -15,6 +15,7 @@
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
 | 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、8 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
+| 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
 | 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
 | 多机型支持 | 已实现 | 设备树、按键、摇杆有无、面板与指针参数集中到 `data/devices/*.conf`，运行时按机型加载 |
 | 系统更新 | 已实现 | 离线签名包校验、机型过滤、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
@@ -36,6 +37,7 @@
 10. **包管理与应用管理**：`keynux-pkgd` 以 root 运行，向用户组开放的 Unix 套接字提供安装、卸载、搜索与刷新；`keynux-pkg` 是命令行客户端，应用管理页读取同一清单并提交任务。服务只接受合法包名与清单内应用，保护 Keynux 与平台核心包；系统核心更新继续由 `keynux-update` 的离线签名包完成。
 11. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
 12. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
+13. **内存交换**：`keynux-swap.service` 在图形会话前启用 zram 与低优先级交换文件；zram 按内存比例分配并使用 zstd，交换文件仅在 zram 用尽后承担换出。
 
 ## 目录结构
 
@@ -51,6 +53,7 @@ include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、应用专用配置、systemd 单元
 data/network/       iwd、BlueZ 与 UHID 配置
 data/power/         logind 电源键策略与 polkit 规则
+data/swap/          zram 与磁盘交换配置、启动脚本与 systemd 单元
 data/devices/       机型描述：DTB、面板、摇杆、分辨率与指针参数
 data/update/        离线更新命令与 manifest 示例
 data/apps/          应用清单（.app）
@@ -92,6 +95,9 @@ WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 
 # 应用画像：清单覆盖、画像语法、启动包装、专用配置
 sh tests/app-profiles.sh
+
+# 内存交换：zram、交换文件、服务依赖与打包声明
+sh tests/swap.sh
 
 # 软件包服务回归：清单、安装、卸载、权限拒绝、并发与断连
 sh tests/package-manager.sh
@@ -152,6 +158,7 @@ sh tests/update-check.sh
 | `docs/14-power.md` | 电池与充电状态、顶栏电量、电源键、合盖休眠、低电量策略与 IPC |
 | `docs/15-package-and-apps.md` | 软件包服务、应用清单、命令行、图形应用管理、权限边界与验收 |
 | `docs/16-app-adaptation.md` | 应用启动链、画像、mpv/htop 专用配置、小屏与输入边界 |
+| `docs/17-swap.md` | zram 与磁盘交换的默认值、服务链路、配置与验收 |
 
 ## 已知边界
 
