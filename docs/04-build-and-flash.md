@@ -48,11 +48,14 @@ sudo KEYNUX_SRC=/path/to/keynux \
 | `KEYNUX_SRC` | 脚本上级目录 | 源码根目录 |
 | `KEYNUX_UBOOT` | 空 | 引导程序镜像，为空时保留目标卡原有引导区 |
 | `KEYNUX_KERNEL_PKG` | 空 | 自编译内核包，用于带面板补丁的内核；为空时安装平台 `kernel_fallback_package` |
+| `KEYNUX_WVKBD_PKG` | 空 | 预编译 `wvkbd` 包；仓库缺少屏幕键盘包时用它装入镜像 |
 | `KEYNUX_ROOTFS_URL` | 平台 `rootfs_url` | 覆盖平台根文件系统地址，用于本地镜像 |
 | `OUT` | `build/keynux-<platform>.img` | 输出镜像路径 |
 | `SIZE_MB` | 8192 | 镜像容量，根分区占其余空间；基础根文件系统安装后约 4.7 GB，低于 8 GB 会写入失败 |
 
 重复执行会复用 `build/image/root`，安装基础包与编译包的步骤具备幂等性。
+
+`wvkbd` 不在当前 ArchLinuxARM 仓库。需要屏幕键盘时，在 `packages/wvkbd` 用 `CARCH=aarch64 makepkg` 生成 `wvkbd-0.21-1-aarch64.pkg.tar.zst`，把包路径传给 `KEYNUX_WVKBD_PKG`。脚本会用 `pacman -U` 装入镜像，`osk_command` 保持不变。
 
 ## 分区与引导配置
 
@@ -167,7 +170,7 @@ sudo dd if=uboot-backup.bin of=/dev/sdX bs=512 seek=16 conv=notrunc status=progr
 | `无法创建后端` | 无权访问 DRM 或 seatd 未运行 | `systemctl status seatd`，确认用户在 `video`、`input` 组 |
 | 应用报缺少 `wl_display` | 在合成器外启动 | 在 `keynux-session` 内启动，或显式设置 `WAYLAND_DISPLAY` |
 | 旧程序黑屏或尺寸异常 | 未适配小屏 | `L1 + X` 切换到 `fit`，或在画像中设置缩放 |
-| 屏幕键盘不出现 | `wvkbd` 未安装或命令路径错误 | 当前 ArchLinuxARM 仓库没有 `wvkbd`，镜像会跳过屏幕键盘；仓库提供后安装并核对 `osk_command` |
+| 屏幕键盘不出现 | `wvkbd` 未安装或命令路径错误 | 当前 ArchLinuxARM 仓库没有 `wvkbd`；用 `packages/wvkbd` 构建本地包，并通过 `KEYNUX_WVKBD_PKG` 装入镜像 |
 | 中文无法输入 | `fcitx5` 未启动或环境变量被覆盖 | 检查 `ime_command`、`fcitx5 -d --replace` 是否运行；确认 `GTK_IM_MODULE`、`QT_IM_MODULE`、`XMODIFIERS` 指向 `fcitx` |
 | 中文显示为问号或方块 | 会话 locale 为 `C`/`POSIX` 或缺少 CJK 字体 | 设置 `LANG=zh_CN.UTF-8`，确认 `LC_ALL`、`LC_CTYPE` 未被设为 `C`/`POSIX`，并已生成 locale、安装 `noto-fonts-cjk` |
 | 顶栏不显示 | 界面层未创建或字体加载失败 | 查看 `keynux-wm` 日志中的 `keynux-ui` 记录；顶栏常驻，窗口数变化时保持可见 |

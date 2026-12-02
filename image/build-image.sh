@@ -15,6 +15,7 @@
 #   KEYNUX_SRC=仓库根目录
 #   KEYNUX_UBOOT=u-boot-sunxi-with-spl.bin 的路径（可选，见 docs/04-build-and-flash.md）
 #   KEYNUX_KERNEL_PKG=预编译内核包路径（可选，用于带 DE33/TCON/面板补丁的内核）
+#   KEYNUX_WVKBD_PKG=预编译 wvkbd 包路径（可选，用于仓库缺少屏幕键盘包时）
 #   SIZE_MB=8192  镜像容量
 set -euo pipefail
 
@@ -199,8 +200,13 @@ install_base() {
     pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
     noto-fonts ttf-dejavu xcursor-themes sudo nano polkit openssh \
     dosfstools e2fsprogs util-linux
-  # wvkbd 在部分 ArchLinuxARM 仓库中不可用；缺失时镜像仍可构建，屏幕键盘功能暂缺。
-  if arch-chroot "$ROOT" pacman -S --noconfirm --needed wvkbd; then
+  # 仓库缺少 wvkbd 时，允许直接安装预编译包；未提供时仍尝试仓库安装。
+  if [ -n "${KEYNUX_WVKBD_PKG:-}" ]; then
+    log "安装预编译屏幕键盘 $KEYNUX_WVKBD_PKG"
+    install -Dm644 "$KEYNUX_WVKBD_PKG" "$ROOT/root/wvkbd.pkg.tar.zst"
+    arch-chroot "$ROOT" pacman -U --noconfirm --overwrite /usr/bin/wvkbd-mobintl /root/wvkbd.pkg.tar.zst
+    rm -f "$ROOT/root/wvkbd.pkg.tar.zst"
+  elif arch-chroot "$ROOT" pacman -S --noconfirm --needed wvkbd; then
     log "已安装 wvkbd"
   else
     log "当前仓库没有 wvkbd，镜像跳过屏幕键盘"
