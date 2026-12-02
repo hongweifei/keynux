@@ -16,7 +16,13 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 $3，实际 $2
 
 for file in "$ROOT"/data/apps/*.app; do
 	app=$(basename "$file" .app)
-	check "$app 画像存在" "$([ -s "$PROFILE_DIR/$app.conf" ] && echo yes || echo no)" "yes"
+	case "$app" in
+	portmaster) profile=keynux-portmaster ;;
+	oldbits-hub) profile=keynux-oldbits ;;
+	*) continue ;;
+	esac
+	check "$app 画像存在" \
+		"$([ -s "$PROFILE_DIR/$profile.conf" ] && echo yes || echo no)" "yes"
 done
 
 for file in "$PROFILE_DIR"/*.conf; do

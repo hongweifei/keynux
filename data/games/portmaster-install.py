@@ -84,8 +84,11 @@ def install(destination: Path) -> int:
             path = destination / name
             if path.is_file():
                 os.chmod(path, 0o755)
-        for path in destination.glob("*.aarch64"):
-            os.chmod(path, 0o755)
+        # 与 PortMaster 自身的 chmod -R +x 保持一致，避免首次启动时运行库
+        # 因压缩包未保留执行位而被拒绝。
+        for path in destination.rglob("*"):
+            if path.is_file():
+                os.chmod(path, path.stat().st_mode | 0o111)
         # PortMaster 的 control.txt 在 sudo 存在时用未加引号的 ESUDO 做字符串
         # 判空，bash 会报 "binary operator expected"。补上引号后再启动。
         control = destination / "control.txt"
