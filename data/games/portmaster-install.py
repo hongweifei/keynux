@@ -86,6 +86,13 @@ def install(destination: Path) -> int:
                 os.chmod(path, 0o755)
         for path in destination.glob("*.aarch64"):
             os.chmod(path, 0o755)
+        # PortMaster 的 control.txt 在 sudo 存在时用未加引号的 ESUDO 做字符串
+        # 判空，bash 会报 "binary operator expected"。补上引号后再启动。
+        control = destination / "control.txt"
+        if control.is_file():
+            text = control.read_text(encoding="utf-8")
+            text = text.replace("[ -z $ESUDO ]", '[ -z "$ESUDO" ]')
+            control.write_text(text, encoding="utf-8")
         (destination / ".keynux-version").write_text(
             expected[0] + "\n", encoding="utf-8")
         print("PortMaster 已安装到 " + str(destination), flush=True)
