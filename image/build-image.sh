@@ -199,7 +199,7 @@ install_base() {
     fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
     pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
     noto-fonts ttf-dejavu xcursor-themes sudo nano polkit openssh \
-    moonlight-qt qt6-wayland \
+    moonlight-qt qt6-wayland tailscale \
     dosfstools e2fsprogs util-linux
   # 仓库缺少 wvkbd 时，允许直接安装预编译包；未提供时仍尝试仓库安装。
   if [ -n "${KEYNUX_WVKBD_PKG:-}" ]; then

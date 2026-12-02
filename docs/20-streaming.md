@@ -46,6 +46,10 @@ Keynux 集成 Moonlight Qt，作为 Sunshine 或 NVIDIA GameStream 的客户端�
 
 Moonlight 通过 evdev 读取掌机手柄，配对后按键直接进入串流会话。退出会话使用 Moonlight 的按键组合，具体以串流界面的提示为准。
 
+## 异地组网
+
+PC 与 H700 不在同一局域网时，先用 `docs/21-netmesh.md` 让两端加入同一 Tailscale 网络，再在 Moonlight 中填写 PC 的 Tailscale IPv4 地址。Moonlight 的局域网发现不会跨网段工作，异地域名或公网地址都不替代 tailnet 地址。
+
 ## 故障排查
 
 | 现象 | 检查 |
@@ -55,4 +59,3 @@ Moonlight 通过 evdev 读取掌机手柄，配对后按键直接进入串流会
 | 有画面无声音 | 检查 PipeWire 与 Moonlight 的音频设备；确认没有静音 |
 | 画面卡顿 | 降低分辨率与码率；关闭 PC 侧 HDR 与高帧率 |
 | 启动即退出 | 在终端运行 `moonlight` 查看 Qt 平台插件或解码器错误 |
-

@@ -14,11 +14,12 @@
 | 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
 | 产品化入口 | 已实现 | `keynux` 统一状态、诊断与组件子命令，启动器提供“系统”桌面项；`keynux doctor` 检查平台、启动、更新与运行条件 |
-| 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、9 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
+| 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、10 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
-| 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA 的运行状态与开机自启；SSH 默认关闭 |
+| 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA、Tailscale 的运行状态与开机自启；SSH 默认关闭 |
 | 游戏串流 | 已集成 | Moonlight Qt 6.2.0 与 Qt 6 Wayland 随镜像安装，应用清单提供入口，640x480 画像与 Sunshine 配对流程见 `docs/20-streaming.md` |
+| 异地组网 | 已集成 | Tailscale 随镜像安装，网络服务页管理守护进程，启动器“异地组网”与 `keynux tailnet` 完成登录、状态和地址查看；见 `docs/21-netmesh.md` |
 | 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
 | 多机型支持 | 已实现 | 平台描述负责架构、根文件系统、内核包、分区几何与引导链参数，机型描述只保留 DTB、面板与输入差异；运行时按 `keynux-dt-id` 加载机型参数 |
 | 系统更新 | 已实现 | 离线签名包校验、机型过滤、p1 启动分区事务、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
@@ -45,6 +46,7 @@
 15. **系统包拆分**：`keynux-system` 作为元包，启动、网络、服务、电源、交换、更新与机型描述分别由职责更窄的包提供；组件包替换旧单体包，镜像构建与离线更新清单按拆包后的顺序处理。
 16. **产品化入口**：`keynux` 把版本、机型、平台、网络、电量、存储、服务、更新与桌面状态汇总为一页总览，`keynux doctor` 给出可执行的检查结论；底层能力仍由各自命令负责。入口不复制系统更新的签名校验与软件包服务的事务逻辑，只做分派与展示。启动器通过 `keynux.desktop` 提供“系统”入口，SSH 会话使用同一套命令。
 17. **游戏串流**：镜像内置 Moonlight Qt 与 Qt 6 Wayland 插件，启动器直接列出 Moonlight；`moonlight.conf` 画像固定 640x480 下的 Qt 缩放与 SDL Wayland 输出，配对与串流由 Moonlight 自己管理，Keynux 不介入视频解码与输入转发。
+18. **异地组网**：Tailscale 作为网络服务登记项，由设置中心启停与设置开机自启；`keynux-tailnet` 封装服务启动、浏览器授权、认证密钥登录、地址查询与断开，启动器提供终端入口。两端在同一 tailnet 后，Moonlight 用 PC 的 Tailscale 地址手动添加主机，不依赖公网端口映射。
 
 ## 目录结构
 
@@ -60,7 +62,7 @@ src/                合成器与 keynuxctl（C11 + wlroots 0.20）
 include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、应用专用配置、systemd 单元
 data/cli/           产品命令行入口：总览、诊断与组件子命令
-data/network/       iwd、BlueZ、UHID 配置与网络服务登记表、keynux-service
+data/network/       iwd、BlueZ、UHID、Tailscale 配置、网络服务登记表与 keynux-service
 data/power/         logind 电源键策略与 polkit 规则
 data/swap/          zram 与磁盘交换配置、启动脚本与 systemd 单元
 data/platforms/     平台描述：架构、根文件系统、内核包、分区几何、卷标与引导链偏移
@@ -128,6 +130,9 @@ sh tests/packages.sh
 # 网络服务：登记表、状态读取、启停、开机自启与编号校验
 sh tests/services.sh
 
+# 异地组网：服务启动、认证密钥、地址查询、断开与开机自启
+sh tests/tailnet.sh
+
 # 软件包服务回归：清单、安装、卸载、权限拒绝、并发与断连
 sh tests/package-manager.sh
 
@@ -194,6 +199,8 @@ sh tests/image-build.sh
 | `docs/17-swap.md` | zram 与磁盘交换的默认值、服务链路、配置与验收 |
 | `docs/18-network-services.md` | 网络服务登记表、SSH 默认策略、权限边界、命令行与图形界面 |
 | `docs/19-cli.md` | 产品命令行入口、总览字段、诊断规则、路径覆盖与打包 |
+| `docs/20-streaming.md` | Moonlight 串流、Sunshine 配对、参数、输入与故障排查 |
+| `docs/21-netmesh.md` | Tailscale 异地组网、登录、Moonlight 地址与安全边界 |
 
 ## 已知边界
 

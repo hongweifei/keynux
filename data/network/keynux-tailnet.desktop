@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=异地组网
+Comment=Tailscale 跨网络组网、登录与地址查看
+Exec=keynux-tailnet menu
+Terminal=true
+Categories=Network;

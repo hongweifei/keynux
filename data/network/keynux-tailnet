@@ -1,0 +1,168 @@
+#!/bin/sh
+# Keynux 异地组网：管理 Tailscale 守护进程、登录与本机地址。
+set -u
+
+TAILSCALE=${KEYNUX_TAILSCALE:-tailscale}
+SYSTEMCTL=${KEYNUX_SYSTEMCTL:-systemctl}
+SUDO=${KEYNUX_SUDO-sudo -n}
+UNIT=tailscaled.service
+
+usage() {
+	cat <<'EOF'
+用法: keynux-tailnet [命令]
+
+命令:
+  status          查看服务、登录状态与本机地址
+  up [认证密钥]   启动服务并登录；省略密钥时显示浏览器授权地址
+  down            断开当前 Tailscale 连接，保留登录状态
+  ip              输出本机 Tailscale IPv4 地址
+  enable          设置 tailscaled 开机自启
+  menu            打开交互菜单，也是默认命令
+
+认证密钥可在 Tailscale 管理台的 Settings → Keys 生成。密钥只用于首次登录，
+登录状态保存在 /var/lib/tailscale/tailscaled.state，后续启动不需要重复输入。
+EOF
+}
+
+fail() {
+	printf '错误：%s\n' "$*" >&2
+	exit 1
+}
+
+priv() {
+	if [ -n "$SUDO" ]; then
+		# SUDO 默认是 "sudo -n"，允许测试注入替代命令。
+		# shellcheck disable=SC2086
+		$SUDO "$@"
+	else
+		"$@"
+	fi
+}
+
+unit_installed() {
+	"$SYSTEMCTL" cat "$UNIT" >/dev/null 2>&1
+}
+
+unit_active() {
+	"$SYSTEMCTL" is-active --quiet "$UNIT" >/dev/null 2>&1
+}
+
+ensure_service() {
+	unit_installed || fail "Tailscale 未安装，请先安装软件包 tailscale"
+	unit_active && return 0
+	priv "$SYSTEMCTL" start "$UNIT" >/dev/null 2>&1 ||
+		fail "无法启动 $UNIT"
+}
+
+tailscale_ip() {
+	priv "$TAILSCALE" ip -4 2>/dev/null | sed -n '1p'
+}
+
+cmd_status() {
+	if ! unit_installed; then
+		printf 'Tailscale：未安装，请安装软件包 tailscale\n'
+		return 0
+	fi
+	if ! unit_active; then
+		printf 'Tailscale：服务未运行\n'
+		return 0
+	fi
+	ip=$(tailscale_ip)
+	if [ -n "$ip" ]; then
+		printf 'Tailscale：已连接，地址 %s\n' "$ip"
+	else
+		printf 'Tailscale：服务运行，尚未登录\n'
+	fi
+	priv "$TAILSCALE" status --self=true --peers=false 2>/dev/null |
+		sed -n '1,8p'
+}
+
+cmd_ip() {
+	ensure_service
+	ip=$(tailscale_ip)
+	[ -n "$ip" ] || fail "尚未获得 Tailscale 地址，请先执行 keynux-tailnet up"
+	printf '%s\n' "$ip"
+}
+
+cmd_up() {
+	key=${1:-}
+	ensure_service
+	if [ -n "$key" ]; then
+		priv "$TAILSCALE" up --auth-key "$key" ||
+			fail "Tailscale 登录失败"
+	else
+		printf '正在申请登录地址，请在电脑浏览器完成授权。\n'
+		priv "$TAILSCALE" up --qr || fail "Tailscale 登录失败"
+	fi
+	cmd_status
+}
+
+cmd_down() {
+	ensure_service
+	priv "$TAILSCALE" down || fail "无法断开 Tailscale"
+	printf 'Tailscale 已断开，登录状态保持不变。\n'
+}
+
+cmd_enable() {
+	ensure_service
+	priv "$SYSTEMCTL" enable "$UNIT" >/dev/null 2>&1 ||
+		fail "无法设置 $UNIT 开机自启"
+	printf 'Tailscale 已设为开机自启。\n'
+}
+
+cmd_menu() {
+	while :; do
+		printf '\033[H\033[2J'
+		printf '异地组网（Tailscale）\n\n'
+		cmd_status
+		printf '\n'
+		printf '1 浏览器授权登录\n'
+		printf '2 使用认证密钥登录\n'
+		printf '3 断开连接\n'
+		printf '4 刷新状态\n'
+		printf '5 显示本机地址\n'
+		printf '6 设置开机自启\n'
+		printf '0 退出\n\n'
+		printf '选择：'
+		read -r choice || return 0
+		case "$choice" in
+		1)
+			cmd_up
+			;;
+		2)
+			printf '认证密钥：'
+			read -r key || return 0
+			[ -n "$key" ] || {
+				printf '认证密钥为空。\n'
+				continue
+			}
+			cmd_up "$key"
+			;;
+		3) cmd_down ;;
+		4) ;;
+		5) cmd_ip ;;
+		6) cmd_enable ;;
+		0) return 0 ;;
+		*) printf '未知选项。\n' ;;
+		esac
+		printf '\n按回车继续...'
+		read -r _ || return 0
+	done
+}
+
+case "${1:-menu}" in
+status) cmd_status ;;
+up)
+	shift
+	cmd_up "${1:-}"
+	;;
+down) cmd_down ;;
+ip) cmd_ip ;;
+enable) cmd_enable ;;
+menu) cmd_menu ;;
+help | --help | -h) usage ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac

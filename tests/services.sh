@@ -21,6 +21,7 @@ mkdir -p "$UNITS"
 : > "$UNITS/sshd.service"
 : > "$UNITS/smbd.service"
 : > "$UNITS/standard.target"
+: > "$UNITS/tailscaled.service"
 : > "$UNITS/sshd.service.active"
 : > "$UNITS/sshd.service.enabled"
 : > "$LOG"
@@ -66,12 +67,15 @@ run() {
 
 printf '== 登记表与状态\n'
 output=$(run --plain list)
-check "登记表包含四项服务" "$(printf '%s\n' "$output" | grep -c '^\(ssh\|samba\|vnc\|dlna\)	')" "4"
+check "登记表包含五项服务" "$(printf '%s\n' "$output" | grep -c '^\(ssh\|samba\|vnc\|dlna\|tailscale\)	')" "5"
 check "SSH 状态为已安装、运行、自启" \
 	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "ssh" { print $5 "/" $6 "/" $7 }')" \
 	"1/1/1"
 check "Samba 状态为已安装、停止、未自启" \
 	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "samba" { print $5 "/" $6 "/" $7 }')" \
+	"1/0/0"
+check "Tailscale 状态为已安装、停止、未自启" \
+	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "tailscale" { print $5 "/" $6 "/" $7 }')" \
 	"1/0/0"
 check "VNC 状态为未安装" \
 	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "vnc" { print $5 }')" \

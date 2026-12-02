@@ -40,6 +40,8 @@ check "元包不再安装交换文件" "$(grep -c 'data/swap/keynux-swap' "$SYST
 check "元包不含旧安装脚本" "$([ -e "$PKGS/keynux-system/keynux-system.install" ] && echo yes || echo no)" "no"
 
 check "网络包安装 iwd 前端" "$(grep -c 'data/network/keynux-net' "$PKGS/keynux-network/PKGBUILD" || true)" "1"
+check "网络包安装异地组网命令" "$(grep -c 'data/network/keynux-tailnet"' "$PKGS/keynux-network/PKGBUILD" || true)" "1"
+check "网络包安装异地组网桌面项" "$(grep -c 'keynux-tailnet.desktop' "$PKGS/keynux-network/PKGBUILD" || true)" "2"
 check "服务包安装服务命令" "$(grep -c 'data/network/keynux-service' "$PKGS/keynux-services/PKGBUILD" || true)" "1"
 check "电源包安装 logind 配置" "$(grep -c 'data/power/10-keynux-logind.conf' "$PKGS/keynux-power/PKGBUILD" || true)" "1"
 check "交换包安装交换脚本" "$(grep -c 'data/swap/keynux-swap"' "$PKGS/keynux-swap/PKGBUILD" || true)" "1"

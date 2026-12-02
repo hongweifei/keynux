@@ -2,7 +2,7 @@
 
 Keynux 用一张系统级登记表管理常用的网络服务。图形界面与 `keynux-service` 命令读取同一张表，启停与开机自启只对表内的 systemd 单元生效，不接受任意单元名。
 
-首批登记四项服务：
+首批登记五项服务：
 
 | 编号 | 服务 | systemd 单元 | 软件包 | 端口 | 用途 |
 | --- | --- | --- | --- | --- | --- |
@@ -10,8 +10,11 @@ Keynux 用一张系统级登记表管理常用的网络服务。图形界面与 
 | `samba` | Samba | `smbd.service` | `samba` | 445 | 局域网文件共享 |
 | `vnc` | VNC | `wayvnc.service` | `wayvnc` | 5900 | 远程桌面 |
 | `dlna` | DLNA | `minidlna.service` | `minidlna` | 8200 | 媒体共享 |
+| `tailscale` | Tailscale | `tailscaled.service` | `tailscale` | 41641 | 异地组网 |
 
 登记表位于 `/etc/keynux/services.conf`，源文件是 `data/network/services.conf`。每行使用 `|` 分隔：编号、名称、单元、软件包、端口、说明。编号只允许小写字母、数字与连字符；单元只允许 systemd 单元名字符。
+
+Tailscale 在登记表中只负责守护进程的启停与开机自启；登录、认证密钥、地址查询与断开由 `keynux-tailnet` 完成，完整流程见 `docs/21-netmesh.md`。
 
 ## 权限边界
 
@@ -50,7 +53,7 @@ keynux-service restart ssh
 
 ## 图形界面
 
-设置中心第 9 行是“网络服务”。进入后显示四项服务的名称、单元、端口、运行状态与开机自启状态。未安装的服务显示“未安装”，并给出对应软件包名。
+设置中心第 9 行是“网络服务”。进入后显示五项服务的名称、单元、端口、运行状态与开机自启状态。未安装的服务显示“未安装”，并给出对应软件包名。
 
 | 按键 | 动作 |
 | --- | --- |
@@ -75,7 +78,7 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 
 ## 测试
 
-`tests/services.sh` 使用假 systemctl 覆盖登记表解析、状态读取、启停、开机自启、未安装服务与非法编号，共 14 项。QEMU 冒烟新增 7 项，验证设置第 9 行进入、登记表 4 项、默认焦点 SSH、安装状态读取、刷新、返回设置中心与返回启动器。
+`tests/services.sh` 使用假 systemctl 覆盖登记表解析、状态读取、启停、开机自启、未安装服务与非法编号，共 15 项。QEMU 冒烟新增 7 项，验证设置第 9 行进入、登记表 5 项、默认焦点 SSH、安装状态读取、刷新、返回设置中心与返回启动器。
 
 真实镜像中还应验证：
 
@@ -96,4 +99,5 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 | `src/ipc/commands.c` | `services.*` IPC 命令分发 |
 | `src/ipc/state.c` | 服务状态字段序列化 |
 | `tests/services.sh` | 命令行回归 |
+| `tests/tailnet.sh` | Tailscale 登录与状态回归 |
 | `tests/smoke.sh` | QEMU 冒烟断言 |

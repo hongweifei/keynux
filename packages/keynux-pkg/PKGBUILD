@@ -1,7 +1,7 @@
 # 软件包服务与图形化应用管理的后端。二进制由本包单独编译，避免混入 keynux-wm。
 pkgname=keynux-pkg
 pkgver=0.4.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Keynux 软件包服务、应用清单与命令行客户端"
 arch=('aarch64' 'x86_64')
 url="https://keynux.invalid"
