@@ -255,6 +255,7 @@ set -euo pipefail
 export KEYNUX_SRC=/home/keynux/keynux
 chown -R keynux:keynux /home/keynux/keynux
 cd /home/keynux/keynux/packages
+rm -rf /var/lib/keynux/repo
 install -d /var/lib/keynux/repo
 for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-cli keynux-system keynux-pkg keynux-panel-firmware keynux-meta; do
   if [ "${KEYNUX_SKIP_INSTALLED:-0}" = 1 ] && pacman -Q "$pkg" >/dev/null 2>&1; then
