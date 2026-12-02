@@ -158,7 +158,7 @@ stateDiagram-v2
 
 ## 网络服务
 
-网络服务页同样覆盖桌面，与设置中心共用覆盖层 surface。入口是设置中心第 9 行“网络服务”，关闭后回到设置中心；IPC `services.open` 进入时关闭后回到启动器。页面只展示 `data/network/services.conf` 登记的服务，首批为 SSH、Samba、VNC 与 DLNA，每页 5 行。
+网络服务页同样覆盖桌面，与设置中心共用覆盖层 surface。入口是设置中心第 9 行“网络服务”，关闭后回到设置中心；IPC `services.open` 进入时关闭后回到启动器。页面只展示 `data/network/services.conf` 登记的服务，首批为 SSH、Samba、VNC、DLNA 与 Tailscale，每页 5 行。
 
 | 按键 | 动作 |
 | --- | --- |
