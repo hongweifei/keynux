@@ -45,6 +45,20 @@ profile_dtb() {
 	fi
 }
 
+profile_vendor() {
+	if [ "$#" -ne 1 ]; then
+		return 1
+	fi
+	profile_value "$1" vendor
+}
+
+profile_aliases() {
+	if [ "$#" -ne 1 ]; then
+		return 1
+	fi
+	profile_value "$1" aliases
+}
+
 profile_dtbs() {
 	if [ "$#" -ne 1 ]; then
 		return 1

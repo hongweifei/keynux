@@ -55,7 +55,7 @@ sudo KEYNUX_SRC=/path/to/keynux \
 | 区域 | 内容 | 说明 |
 | --- | --- | --- |
 | 0–8MiB | 引导链 | Allwinner BROM 从 8KiB 偏移读取 boot0，U-Boot 紧随其后 |
-| p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、全部机型的 `dtbs/` |
+| p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、全部机型的 `dtbs/` 与厂商子目录 |
 | p2 | ext4，卷标 `KEYNUX_ROOT` | 完整根文件系统 |
 
 `extlinux/extlinux.conf` 由脚本生成，`root=` 使用 `PARTUUID`，保证卡槽顺序变化时仍能找到根分区。`FDTDIR` 让 U-Boot 按当前板型选择设备树：
@@ -67,7 +67,7 @@ LABEL keynux
   APPEND root=PARTUUID=<分区 UUID> rw rootwait quiet loglevel=4 console=tty1
 ```
 
-启动分区同时提供 `dtbs/<DTB>` 与 `dtbs/allwinner/<DTB>`，并在两个目录各提供 `sun50i-h700-<机型>.dtb`、`sun50i-h700-anbernic-<机型>.dtb` 两个同名副本，覆盖 U-Boot 在未设置 `fdtfile` 时按 `${soc}-${board}.dtb` 查找的行为。
+启动分区同时提供 `dtbs/<DTB>` 与 `dtbs/<vendor>/<DTB>`。每个机型描述的 `aliases` 列出 U-Boot 回退文件名，构建时在扁平与厂商目录各复制一份；当前 H700 机型的别名形如 `sun50i-h700-<机型>.dtb` 与 `sun50i-h700-anbernic-<机型>.dtb`。装配逻辑只读取描述，不包含平台名称。
 
 ## 引导链
 

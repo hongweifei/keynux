@@ -50,7 +50,7 @@ sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本�
 
 `tests/packages.sh` 验证 31 项：六个拆分包的定义与旧包替换约束、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
 
-`tests/image-build.sh` 验证 27 项：全部机型 id 唯一、DTB 去重收集、平铺与 `allwinner/` 目录安装、两个目录的别名内容与普通文件属性、缺少设备树时终止装配、`FDTDIR /dtbs` 配置，以及构建脚本使用 `DEVICES`、输出 `keynux-multi.img` 且不再引用旧单机型参数。
+`tests/image-build.sh` 验证 31 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本使用 `DEVICES`、输出 `keynux-multi.img`、启动装配不写死平台名称且不再引用旧单机型参数。
 
 `tests/package-manager.sh` 在临时目录编译服务与命令行，用伪造 pacman 维护仓库与已安装集合，不接触宿主系统的包数据库。覆盖 18 项：套接字就绪、初始状态、清单读取、安装落地、卸载移除、核心包拒绝、非清单包拒绝、非法包名、仓库缺失、并发拒绝、慢任务回收、搜索、刷新与断连。
 
@@ -154,7 +154,7 @@ sudo KEYNUX_SRC=$PWD ./image/build-image.sh
 | 分区表 | `sfdisk -d build/keynux-multi.img` | 首分区从 8MiB 开始，p1 128MiB FAT32 |
 | 文件系统 | `fsck.vfat -n`、`e2fsck -fn` | 无错误 |
 | 引导配置 | 挂载 p1 查看 `extlinux/extlinux.conf` | `LINUX`、`FDTDIR /dtbs`、`root=PARTUUID` 三项与镜像一致，且没有固定 `FDT` |
-| 设备树 | p1 下 `dtbs/` 与 `dtbs/allwinner/` | 四款机型的 `.dtb` 均存在，常见 U-Boot 别名可解析 |
+| 设备树 | p1 下 `dtbs/` 与 `dtbs/<vendor>/` | 四款机型的 `.dtb` 均存在，profile 中的 U-Boot 别名可解析 |
 | 机型 profile | `pacman -Qlp keynux-devices` 与镜像 `/usr/share/keynux/devices` | 四份 profile 全部安装，镜像不写死 `/etc/keynux/device` |
 | 更新包 | `keynux-update check`、`apply --dry-run`、`apply`、`rollback` | 校验、安装、回退均成功，状态文件指向正确目录 |
 

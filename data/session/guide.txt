@@ -100,7 +100,7 @@ Keynux 操作指引
     keynuxctl state 的 device 字段给出 id、name、width、height 与摇杆标记。
     描述文件位于 /usr/share/keynux/devices/*.conf，系统配置与用户配置可以覆盖默认值。
     同一个镜像包含全部机型，启动时按设备树标识自动选择。
-    调试时可用 KEYNUX_DEVICE=rg35xx-h 指定机型。
+    调试时可用 KEYNUX_DEVICE=<机型 id> 指定机型。
 
   更新：
     keynux-update status

@@ -256,14 +256,14 @@ void kx_device_detect(struct kx_device *device) {
 	}
 	memset(device, 0, sizeof(*device));
 	copy_string(device->id, sizeof(device->id), "generic");
-	copy_string(device->name, sizeof(device->name), "Generic H700");
+	copy_string(device->name, sizeof(device->name), "Generic Device");
 	device->width = 640;
 	device->height = 480;
-	device->swap_xy = true;
-	device->has_stick = true;
-	device->pointer_deadzone = 0.14;
-	device->pointer_curve = 1.6;
-	device->pointer_max_speed = 900.0;
+	device->swap_xy = false;
+	device->has_stick = false;
+	device->pointer_deadzone = 0.0;
+	device->pointer_curve = 0.0;
+	device->pointer_max_speed = 0.0;
 
 	const char *override_dir = getenv("KEYNUX_DEVICE_DIR");
 	const char *directories[3] = {
@@ -328,7 +328,7 @@ void kx_device_detect(struct kx_device *device) {
 		wlr_log(WLR_INFO, "机型：%s（%s），配置文件：%s", device->name,
 			device->id, loaded);
 	} else {
-		wlr_log(WLR_INFO, "机型描述未命中，采用通用 H700 默认值");
+		wlr_log(WLR_INFO, "机型描述未命中，采用通用设备默认值");
 	}
 }
 

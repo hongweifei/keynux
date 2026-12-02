@@ -1,5 +1,5 @@
 #!/bin/bash
-# Keynux 镜像构建：产出可写入多款 H700 掌机的统一 aarch64 镜像。
+# Keynux 镜像构建：产出可写入多款设备的统一 aarch64 镜像。
 #
 # 运行环境：Arch Linux aarch64（推荐），或 x86_64 + binfmt/qemu-user-static。
 # 依赖：base-devel、arch-install-scripts、qemu-user-static（跨架构时）、dosfstools、
@@ -55,6 +55,12 @@ make_profiles() {
     seen[$id]=1
     [ -n "$(profile_dtb "$profile" base)" ] ||
       die "机型描述缺少 dtb：$profile"
+    [ -n "$(profile_value "$profile" soc)" ] ||
+      die "机型描述缺少 soc：$profile"
+    [ -n "$(profile_vendor "$profile")" ] ||
+      die "机型描述缺少 vendor：$profile"
+    [ -n "$(profile_aliases "$profile")" ] ||
+      die "机型描述缺少 aliases：$profile"
   done
 }
 

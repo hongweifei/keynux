@@ -28,29 +28,41 @@ boot_install_dtbs() {
 	if [ "$#" -ne 3 ]; then
 		return 1
 	fi
-	local root=$1 boot=$2 directory=$3 name source list
-	list=$(mktemp)
-	mkdir -p "$boot/dtbs/allwinner"
-	if ! boot_collect_dtbs "$directory" > "$list"; then
+	local root=$1 boot=$2 directory=$3 profile vendor name source list
+	mkdir -p "$boot/dtbs"
+	list=$(mktemp) || return 1
+	if ! profile_paths "$directory" > "$list"; then
 		rm -f "$list"
 		return 1
 	fi
-	while IFS= read -r name; do
-		[ -n "$name" ] || continue
-		source=$(boot_find_dtb "$root" "$name")
-		if [ -z "$source" ]; then
-			log "警告: 未找到设备树 $name"
-			rm -f "$list"
-			return 1
-		fi
-		cp -f "$source" "$boot/dtbs/$name" || {
-			rm -f "$list"
-			return 1
-		}
-		cp -f "$source" "$boot/dtbs/allwinner/$name" || {
-			rm -f "$list"
-			return 1
-		}
+	while IFS= read -r profile; do
+		vendor=$(profile_vendor "$profile") || vendor=
+		case "$vendor" in
+			*/* | .. | .)
+				log "警告: 非法的设备树目录 $vendor"
+				rm -f "$list"
+				return 1
+				;;
+		esac
+		for name in $(profile_dtbs "$profile"); do
+			source=$(boot_find_dtb "$root" "$name")
+			if [ -z "$source" ]; then
+				log "警告: 未找到设备树 $name"
+				rm -f "$list"
+				return 1
+			fi
+			cp -f "$source" "$boot/dtbs/$name" || {
+				rm -f "$list"
+				return 1
+			}
+			if [ -n "$vendor" ]; then
+				mkdir -p "$boot/dtbs/$vendor"
+				cp -f "$source" "$boot/dtbs/$vendor/$name" || {
+					rm -f "$list"
+					return 1
+				}
+			fi
+		done
 	done < "$list"
 	rm -f "$list"
 }
@@ -59,32 +71,43 @@ boot_install_aliases() {
 	if [ "$#" -ne 2 ]; then
 		return 1
 	fi
-	local boot=$1 directory=$2 profile id dtb source list dir
+	local boot=$1 directory=$2 profile vendor dtb aliases source list boot_name
 	list=$(mktemp) || return 1
 	if ! profile_paths "$directory" > "$list"; then
 		rm -f "$list"
 		return 1
 	fi
 	while IFS= read -r profile; do
-		id=$(profile_value "$profile" id) || continue
+		vendor=$(profile_vendor "$profile") || vendor=
 		dtb=$(profile_dtb "$profile" base) || continue
-		[ -n "$id" ] && [ -n "$dtb" ] || continue
+		aliases=$(profile_aliases "$profile") || aliases=
+		[ -n "$dtb" ] || continue
 		source=$boot/dtbs/$dtb
 		if [ ! -f "$source" ]; then
 			log "警告: 别名缺少设备树 $dtb"
 			rm -f "$list"
 			return 1
 		fi
-		# FAT32 不支持符号链接，别名使用独立副本
-		for dir in "$boot/dtbs" "$boot/dtbs/allwinner"; do
-			cp -f "$source" "$dir/sun50i-h700-$id.dtb" || {
+		for boot_name in $aliases; do
+			[ "$boot_name" = "$dtb" ] && continue
+			case "$boot_name" in
+				*/* | .. | .)
+					log "警告: 非法的设备树别名 $boot_name"
+					rm -f "$list"
+					return 1
+					;;
+			esac
+			# FAT32 不支持符号链接，别名使用独立副本
+			cp -f "$source" "$boot/dtbs/$boot_name" || {
 				rm -f "$list"
 				return 1
 			}
-			cp -f "$source" "$dir/sun50i-h700-anbernic-$id.dtb" || {
-				rm -f "$list"
-				return 1
-			}
+			if [ -n "$vendor" ]; then
+				cp -f "$source" "$boot/dtbs/$vendor/$boot_name" || {
+					rm -f "$list"
+					return 1
+				}
+			fi
 		done
 	done < "$list"
 	rm -f "$list"

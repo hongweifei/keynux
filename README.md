@@ -2,7 +2,7 @@
 
 面向按键式小型 ARM 设备的 Arch Linux 发行版。系统以 wlroots 合成器为桌面核心，在 640x480 的掌机屏幕上提供可平铺、多窗口的掌上 Linux 工作台。
 
-目标机型为首发平台全志 H700（Anbernic RG35XX Plus / H / SP / 2024），架构按「带按键的通用 ARM 设备」设计，新增机型只需补充设备树与按键描述。
+目标机型为首发平台全志 H700（Anbernic RG35XX Plus / H / SP / 2024）。机型描述携带 SoC、设备树厂商目录、DTB 与 U-Boot 回退别名，镜像装配层按描述工作，新增机型或同架构平台只需补充描述与设备树。
 
 ## 当前状态
 
@@ -18,9 +18,9 @@
 | 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
 | 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA 的运行状态与开机自启；SSH 默认关闭 |
 | 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
-| 多机型支持 | 已实现 | 单个镜像包含四款机型的 DTB 与 profile，U-Boot 按 `FDTDIR` 选择设备树，运行时按 `keynux-dt-id` 加载机型参数 |
+| 多机型支持 | 已实现 | 单个镜像包含首发平台四款机型的 DTB 与 profile；描述中的 `soc`、`vendor`、`aliases` 驱动启动分区装配，运行时按 `keynux-dt-id` 加载机型参数 |
 | 系统更新 | 已实现 | 离线签名包校验、机型过滤、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
-| 打包与镜像脚本 | 已实现 | Keynux 包与 aarch64 统一镜像脚本，默认收集全部机型 DTB，输出 `keynux-multi.img` |
+| 打包与镜像脚本 | 已实现 | Keynux 包与统一镜像脚本，默认收集全部机型 DTB，输出 `keynux-multi.img`；启动装配不包含平台名称 |
 | H700 内屏显示 | 待内核补丁合入 | 主线 DTS 缺少 DE33、TCON 与面板节点，见 `docs/04-build-and-flash.md` |
 | 界面验证 | 无头环境通过 | 640x480 与 1280x720 的首页、顶栏、启动器、游戏库、设置中心与窗口截图均已验证；电源顶栏与电源菜单在 640x480 下单独验证 |
 
@@ -33,7 +33,7 @@
 5. **旧程序兼容**：启动时加载 XWayland，启动器把外部应用交给 `keynux-launch`，按 `.desktop` 命令、终端命令或 `X-Keynux-Profile` 加载画像并注入缩放与后端环境。
 6. **设置持久化**：设置中心直接修改运行时配置并立即应用，写入 `$XDG_CONFIG_HOME/keynux/keynux.conf` 或 `~/.config/keynux/keynux.conf`；启动时先读系统配置，再用用户配置覆盖。
 7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
-8. **机型描述**：`data/devices/*.conf` 保存设备树、面板、是否带摇杆、默认分辨率与指针参数；构建时把全部机型的 DTB 收进启动分区，U-Boot 按 `FDTDIR /dtbs` 选择设备树，之后按设备树标识应用 profile，再叠加系统与用户配置。
+8. **机型描述**：`data/devices/*.conf` 保存 SoC、设备树厂商目录、U-Boot 回退别名、面板、是否带摇杆、默认分辨率与指针参数；构建时按描述把全部 DTB 收进启动分区，U-Boot 按 `FDTDIR /dtbs` 选择设备树，之后按设备树标识应用 profile，再叠加系统与用户配置。
 9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型，用 pacman 单事务安装；旧包缓存与 `/etc/keynux` 备份支持回退。
 10. **包管理与应用管理**：`keynux-pkgd` 以 root 运行，向用户组开放的 Unix 套接字提供安装、卸载、搜索与刷新；`keynux-pkg` 是命令行客户端，应用管理页读取同一清单并提交任务。服务只接受合法包名与清单内应用，保护 Keynux 与平台核心包；系统核心更新继续由 `keynux-update` 的离线签名包完成。
 11. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
