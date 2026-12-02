@@ -148,7 +148,7 @@ order=100
 
 “增强”分类收录不进入基础镜像的应用：Tailscale、EasyTier 与 Moonlight 分别使用 `order=10`、`20`、`30`，保证 `tailnet` 始终排在 `easytier` 前面。基础镜像只保留系统运行必需的组件，这三个包由用户在应用管理中按需安装；Moonlight 通过 `requires=qt6-wayland` 一并安装 Wayland 平台插件。安装时从当前软件仓库取得版本，后续通过 `keynux-pkg upgrade` 或界面“更新”入口升级。
 
-“游戏”分类新增 PortMaster 与 OldBits Hub，分别使用 `order=40`、`50`。两者通过本地 `[keynux]` 仓库提供集成包，包内只有启动器、桌面项与官方发行包下载器，不包含游戏移植运行库或闭源程序本体。用户在应用管理安装后，`post_install` 从官方渠道下载发行包；下载失败时包仍保持已安装，首次启动会重试。PortMaster 运行在 `/roms/ports/PortMaster`，OldBits Hub 运行在 `/roms/ports/oldbits-hub`，游戏放在 `/roms/oldbits`。两个包依赖 Python 3；PortMaster 另外依赖 SDL2、SDL2_image、SDL2_ttf 与 SDL2_mixer，这些依赖只在安装该应用时进入系统。
+“游戏”分类新增 PortMaster 与 OldBits Hub，分别使用 `order=40`、`50`。两者通过本地 `[keynux]` 仓库提供集成包，包内只有启动器、桌面项与官方发行包下载器，不包含游戏移植运行库或闭源程序本体。用户在应用管理安装后，`post_install` 从官方渠道下载发行包；下载失败时包仍保持已安装，首次启动会重试。PortMaster 运行在 `/roms/ports/PortMaster`，OldBits Hub 运行在 `/roms/ports/oldbits-hub`，游戏放在 `/roms/oldbits`。两个包依赖 Python 3；PortMaster 另外依赖 `sdl2-compat`（提供 SDL2 ABI）、SDL2_image、SDL2_ttf 与 SDL2_mixer，这些依赖只在安装该应用时进入系统。
 
 新增应用只需放入 `.app` 文件并重新打包 `keynux-pkg`。卸载权限以清单为准，清单之外的包不会被图形界面删除。
 

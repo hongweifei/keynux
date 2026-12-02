@@ -269,7 +269,8 @@ done
 # 可选功能只进入本地仓库，不安装进基础镜像；应用管理安装时再由 pacman 取包。
 for pkg in portmaster oldbits-hub; do
   rm -f "$pkg"/"$pkg"-*.pkg.tar.*
-  su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -f --noconfirm"
+  # 可选功能的依赖不在基础镜像内；只打包，由应用管理安装时解析依赖。
+  su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -fd --noconfirm"
   package_file=$(ls -1 "$pkg"/"$pkg"-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -n1)
   [ -n "$package_file" ] || { echo "未生成 $pkg 包" >&2; exit 1; }
   install -m644 "$package_file" "/var/lib/keynux/repo/${package_file##*/}"

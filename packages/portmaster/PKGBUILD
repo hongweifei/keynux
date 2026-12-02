@@ -6,7 +6,7 @@ pkgdesc="PortMaster 游戏移植管理器（首次安装时下载官方发行包
 arch=('any')
 url="https://portmaster.games/"
 license=('MIT')
-depends=('python' 'bash' 'sdl2' 'sdl2_image' 'sdl2_ttf' 'sdl2_mixer'
+depends=('python' 'bash' 'sdl2-compat' 'sdl2_image' 'sdl2_ttf' 'sdl2_mixer'
          'ca-certificates')
 source=()
 install=portmaster.install
