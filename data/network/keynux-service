@@ -1,0 +1,236 @@
+#!/bin/sh
+# Keynux 网络服务管理：只操作登记表中的 systemd 单元。
+set -u
+
+CONF=${KEYNUX_SERVICES_CONF:-/etc/keynux/services.conf}
+SYSTEMCTL=${KEYNUX_SYSTEMCTL:-systemctl}
+SUDO=${KEYNUX_SUDO-sudo -n}
+
+usage() {
+	cat <<'EOF'
+用法: keynux-service [--plain] <命令> [参数]
+
+命令:
+  list                 列出登记表中的服务与状态
+  status <编号>        查看一个服务的状态
+  start <编号>         启动服务
+  stop <编号>          停止服务
+  restart <编号>       重启服务
+  enable <编号>        设置开机自启
+  disable <编号>       取消开机自启
+
+--plain 输出制表符分隔的机器可读结果，供图形界面读取。
+EOF
+}
+
+fail() {
+	printf '错误：%s\n' "$*" >&2
+	exit 1
+}
+
+valid_id() {
+	case "$1" in
+	'' | *[!a-z0-9-]*) return 1 ;;
+	*) return 0 ;;
+	esac
+}
+
+valid_unit() {
+	case "$1" in
+	'' | *[!A-Za-z0-9@._-]*) return 1 ;;
+	*) return 0 ;;
+	esac
+}
+
+[ -r "$CONF" ] || fail "无法读取服务登记表 $CONF"
+
+# 输出匹配编号的登记行；编号不合法或不存在时返回非零。
+entry_for_id() {
+	entry_id=$1
+	valid_id "$entry_id" || return 1
+	while IFS='|' read -r id name unit package port description; do
+		case "$id" in
+		'' | '#'*) continue ;;
+		esac
+		if [ "$id" = "$entry_id" ]; then
+			valid_unit "$unit" || return 1
+			printf '%s|%s|%s|%s|%s|%s\n' \
+				"$id" "$name" "$unit" "$package" "$port" "$description"
+			return 0
+		fi
+	done < "$CONF"
+	return 1
+}
+
+unit_installed() {
+	"$SYSTEMCTL" cat "$1" >/dev/null 2>&1
+}
+
+unit_active() {
+	"$SYSTEMCTL" is-active --quiet "$1" >/dev/null 2>&1
+}
+
+unit_enabled() {
+	"$SYSTEMCTL" is-enabled --quiet "$1" >/dev/null 2>&1
+}
+
+run_privileged() {
+	if [ -n "$SUDO" ]; then
+		# SUDO 默认是 "sudo -n"，允许测试注入替代命令。
+		# shellcheck disable=SC2086
+		$SUDO "$SYSTEMCTL" "$@"
+	else
+		"$SYSTEMCTL" "$@"
+	fi
+}
+
+read_entry() {
+	ENTRY=$1
+	OLD_IFS=$IFS
+	IFS='|'
+	set -f
+	set -- $ENTRY
+	set +f
+	IFS=$OLD_IFS
+	ID=$1
+	NAME=$2
+	UNIT=$3
+	PACKAGE=$4
+	PORT=$5
+	DESCRIPTION=$6
+}
+
+print_state() {
+	if [ "$1" -eq 1 ]; then
+		printf '运行'
+	else
+		printf '停止'
+	fi
+}
+
+print_enabled() {
+	if [ "$1" -eq 1 ]; then
+		printf '开机启用'
+	else
+		printf '开机禁用'
+	fi
+}
+
+cmd_list() {
+	plain=$1
+	if [ "$plain" -eq 0 ]; then
+		printf '%-10s %-6s %-8s %-10s %s\n' "服务" "端口" "状态" "开机" "单元"
+	fi
+	while IFS='|' read -r id name unit package port description; do
+		case "$id" in
+		'' | '#'*) continue ;;
+		esac
+		valid_id "$id" || continue
+		valid_unit "$unit" || continue
+		installed=0
+		active=0
+		enabled=0
+		if unit_installed "$unit"; then
+			installed=1
+			unit_active "$unit" && active=1
+			unit_enabled "$unit" && enabled=1
+		fi
+		if [ "$plain" -eq 1 ]; then
+			printf '%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n' \
+				"$id" "$name" "$port" "$unit" \
+				"$installed" "$active" "$enabled" "$description"
+		elif [ "$installed" -eq 0 ]; then
+			printf '%-10s %-6s %-8s %-10s %s（未安装 %s）\n' \
+				"$name" "$port" "未安装" "-" "$unit" "$package"
+		else
+			printf '%-10s %-6s %-8s %-10s %s\n' \
+				"$name" "$port" "$(print_state "$active")" \
+				"$(print_enabled "$enabled")" "$unit"
+		fi
+	done < "$CONF"
+}
+
+cmd_status() {
+	id=$1
+	entry_for_id "$id" >/dev/null || fail "未知服务编号：$id"
+	read_entry "$(entry_for_id "$id")"
+	installed=0
+	active=0
+	enabled=0
+	if unit_installed "$UNIT"; then
+		installed=1
+		unit_active "$UNIT" && active=1
+		unit_enabled "$UNIT" && enabled=1
+	fi
+	if [ "$plain" -eq 1 ]; then
+		printf '%s\t%s\t%s\t%s\t%d\t%d\t%d\t%s\n' \
+			"$ID" "$NAME" "$PORT" "$UNIT" \
+			"$installed" "$active" "$enabled" "$DESCRIPTION"
+		return
+	fi
+	if [ "$installed" -eq 0 ]; then
+		printf '%s：未安装，软件包 %s，单元 %s\n' \
+			"$NAME" "$PACKAGE" "$UNIT"
+		return
+	fi
+	printf '%s：%s，%s，端口 %s，单元 %s\n' \
+		"$NAME" "$(print_state "$active")" \
+		"$(print_enabled "$enabled")" "$PORT" "$UNIT"
+}
+
+cmd_action() {
+	action=$1
+	id=$2
+	entry_for_id "$id" >/dev/null || fail "未知服务编号：$id"
+	read_entry "$(entry_for_id "$id")"
+	unit_installed "$UNIT" ||
+		fail "$NAME 未安装，请先安装软件包 $PACKAGE"
+	case "$action" in
+	start | stop | restart | enable | disable) ;;
+	*) fail "不支持的操作：$action" ;;
+	esac
+	if ! run_privileged "$action" "$UNIT"; then
+		fail "无法对 $NAME 执行 $action"
+	fi
+	case "$action" in
+	start) printf '%s 已启动\n' "$NAME" ;;
+	stop) printf '%s 已停止\n' "$NAME" ;;
+	restart) printf '%s 已重启\n' "$NAME" ;;
+	enable) printf '%s 已设为开机启用\n' "$NAME" ;;
+	disable) printf '%s 已设为开机禁用\n' "$NAME" ;;
+	esac
+}
+
+plain=0
+if [ $# -ge 1 ] && [ "$1" = "--plain" ]; then
+	plain=1
+	shift
+fi
+if [ $# -lt 1 ]; then
+	usage
+	exit 1
+fi
+
+command=$1
+shift
+case "$command" in
+list)
+	[ $# -eq 0 ] || fail "list 不接受额外参数"
+	cmd_list "$plain"
+	;;
+status)
+	[ $# -eq 1 ] || fail "status 需要一个服务编号"
+	cmd_status "$1"
+	;;
+start | stop | restart | enable | disable)
+	[ $# -eq 1 ] || fail "$command 需要一个服务编号"
+	cmd_action "$command" "$1"
+	;;
+-h | --help | help)
+	usage
+	;;
+*)
+	usage >&2
+	exit 1
+	;;
+esac

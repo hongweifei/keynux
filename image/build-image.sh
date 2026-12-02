@@ -78,7 +78,7 @@ install_base() {
     meson ninja git curl seatd xorg-xwayland foot wvkbd \
     fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
     pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
-    noto-fonts ttf-dejavu xcursor-themes sudo nano polkit \
+    noto-fonts ttf-dejavu xcursor-themes sudo nano polkit openssh \
     dosfstools e2fsprogs util-linux
 }
 

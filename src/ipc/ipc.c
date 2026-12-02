@@ -228,6 +228,8 @@ static char *build_state(struct kx_server *server) {
 	kx_ui_get_settings_state(server, &settings);
 	struct kx_ui_appmgr_state apps;
 	kx_ui_get_appmgr_state(server, &apps);
+	struct kx_ui_services_state services;
+	kx_ui_get_services_state(server, &services);
 	struct kx_ui_power_state power_ui;
 	kx_ui_get_power_state(server, &power_ui);
 	struct kx_power_status power;
@@ -273,6 +275,21 @@ static char *build_state(struct kx_server *server) {
 			!json_append_string(&json, apps.state) ||
 			!json_appendf(&json, ",\"message\":") ||
 			!json_append_string(&json, apps.message) ||
+			!json_appendf(&json,
+				"},\"services\":{\"open\":%s,\"focus\":%d,"
+				"\"count\":%d,\"page\":%d,\"pages\":%d,"
+				"\"busy\":%s,\"id\":",
+				services.open ? "true" : "false", services.focus,
+				services.count, services.page, services.pages,
+				services.busy ? "true" : "false") ||
+			!json_append_string(&json, services.id) ||
+			!json_appendf(&json,
+				",\"active\":%s,\"enabled\":%s,\"installed\":%s,"
+				"\"message\":",
+				services.active ? "true" : "false",
+				services.enabled ? "true" : "false",
+				services.installed ? "true" : "false") ||
+			!json_append_string(&json, services.message) ||
 			!json_appendf(&json,
 				"},\"power\":{\"battery\":%s,\"capacity\":%d,"
 				"\"batteryState\":\"%s\",\"acOnline\":%s,"
@@ -427,6 +444,30 @@ char *kx_ipc_dispatch(struct kx_server *server, const char *request) {
 			return response;
 		}
 	} else if (strcmp(command, "apps.state") == 0) {
+		return build_state(server);
+	} else if (strcmp(command, "services.open") == 0) {
+		kx_ui_services_show(server, true, false);
+	} else if (strcmp(command, "services.close") == 0) {
+		kx_ui_services_show(server, false, false);
+	} else if (strcmp(command, "services.reload") == 0) {
+		kx_ui_services_reload(server);
+	} else if (strcmp(command, "services.start") == 0 ||
+			strcmp(command, "services.stop") == 0 ||
+			strcmp(command, "services.enable") == 0 ||
+			strcmp(command, "services.disable") == 0) {
+		char service[16] = "";
+		enum kx_service_action action = strcmp(command,
+			"services.start") == 0 ? KX_SERVICE_START :
+			strcmp(command, "services.stop") == 0 ? KX_SERVICE_STOP :
+			strcmp(command, "services.enable") == 0
+				? KX_SERVICE_ENABLE : KX_SERVICE_DISABLE;
+		if (!json_get_string(request, "id", service,
+				sizeof(service)) ||
+				!kx_ui_services_action(server, service, action)) {
+			response = strdup("{\"ok\":false,\"error\":\"服务不可用\"}");
+			return response;
+		}
+	} else if (strcmp(command, "services.state") == 0) {
 		return build_state(server);
 	} else if (strcmp(command, "power.open") == 0) {
 		kx_ui_power_show(server, true);

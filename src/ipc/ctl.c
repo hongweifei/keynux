@@ -189,6 +189,12 @@ static bool build_request(struct buffer *request, int argc, char **argv) {
 			strcmp(command, "apps.remove") == 0) {
 		ok = buffer_append(request, ",\"package\":") &&
 			buffer_append_json_string(request, payload);
+	} else if (strcmp(command, "services.start") == 0 ||
+			strcmp(command, "services.stop") == 0 ||
+			strcmp(command, "services.enable") == 0 ||
+			strcmp(command, "services.disable") == 0) {
+		ok = buffer_append(request, ",\"id\":") &&
+			buffer_append_json_string(request, payload);
 	} else if (payload[0] != '\0') {
 		ok = buffer_append(request, ",\"exec\":") &&
 			buffer_append_json_string(request, payload) &&
@@ -222,6 +228,9 @@ static void usage(void) {
 		"      settings.open settings.close\n"
 		"      apps.open apps.close apps.reload apps.state\n"
 		"      apps.install <包名> apps.remove <包名>\n"
+		"      services.open services.close services.reload services.state\n"
+		"      services.start <编号> services.stop <编号>\n"
+		"      services.enable <编号> services.disable <编号>\n"
 		"      kb.toggle kb.hide\n"
 		"      ui.key <left|right|up|down|a|b|x|y|l1|r1>\n"
 		"      pointer.on pointer.off\n"

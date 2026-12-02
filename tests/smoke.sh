@@ -12,6 +12,11 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=${KEYNUX_BUILD:-"$ROOT/build"}
+if [ -x "$ROOT/data/network/keynux-service" ]; then
+	PATH="$ROOT/data/network:$PATH"
+	export PATH
+	export KEYNUX_SERVICES_CONF="$ROOT/data/network/services.conf"
+fi
 WM="$BUILD/keynux-wm"
 CTL="$BUILD/keynuxctl"
 FOOT=$(command -v foot || true)
@@ -79,6 +84,12 @@ state_settings() {
 state_apps() {
 	# 从 "apps":{...} 中取字段
 	ctl state | sed -n "s/.*\"apps\":{[^}]*\"$1\":\([^,}]*\).*/\1/p" |
+		tr -d '"'
+}
+
+state_services() {
+	# 从 "services":{...} 中取字段
+	ctl state | sed -n "s/.*\"services\":{[^}]*\"$1\":\([^,}]*\).*/\1/p" |
 		tr -d '"'
 }
 
@@ -196,7 +207,7 @@ check "关闭启动器后窗口数不变" "$(state_field views)" "2"
 echo "== 设置中心"
 ctl settings.open >/dev/null
 check "设置中心已打开" "$(state_settings open)" "true"
-check "设置中心包含 8 行" "$(state_settings count)" "8"
+check "设置中心包含 9 行" "$(state_settings count)" "9"
 ctl ui.key a >/dev/null
 check "设置中心切换窗口布局" "$(state_layout)" "kiosk"
 ctl ui.key a >/dev/null
@@ -223,6 +234,22 @@ ctl ui.key a >/dev/null
 check "设置第 8 行打开应用管理" "$(state_apps open)" "true"
 ctl ui.key b >/dev/null
 check "从应用管理返回设置中心" "$(state_settings open)" "true"
+ctl ui.key b >/dev/null
+check "设置中心返回启动器" "$(state_launcher open)" "true"
+ctl launcher.toggle >/dev/null
+
+echo "== 网络服务"
+ctl settings.open >/dev/null
+for _ in 1 2 3 4 5 6 7 8; do ctl ui.key down >/dev/null; done
+ctl ui.key a >/dev/null
+check "设置第 9 行打开网络服务" "$(state_services open)" "true"
+check "网络服务登记表包含 4 项" "$(state_services count)" "4"
+check "网络服务默认焦点为 SSH" "$(state_services id)" "ssh"
+check "网络服务识别 SSH 已安装" "$(state_services installed)" "true"
+ctl services.reload >/dev/null
+check "网络服务刷新后保持打开" "$(state_services open)" "true"
+ctl ui.key b >/dev/null
+check "从网络服务返回设置中心" "$(state_settings open)" "true"
 ctl ui.key b >/dev/null
 check "设置中心返回启动器" "$(state_launcher open)" "true"
 ctl launcher.toggle >/dev/null

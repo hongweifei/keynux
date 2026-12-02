@@ -25,7 +25,7 @@ bundle/
 └── packages/
     ├── keynux-wm-0.4.0-1-aarch64.pkg.tar.zst
     ├── keynux-session-0.4.0-1-any.pkg.tar.zst
-    ├── keynux-system-0.4.0-1-any.pkg.tar.zst
+    ├── keynux-system-0.4.0-3-any.pkg.tar.zst
     └── keynux-meta-0.4.0-1-any.pkg.tar.zst
 ```
 

@@ -49,7 +49,36 @@ struct kx_ui_appmgr_state {
 void kx_ui_get_appmgr_state(struct kx_server *server,
 	struct kx_ui_appmgr_state *state);
 
-/* 启动器、设置、应用管理、电源菜单或首页已接管键盘。 */
+/* 网络服务：按登记表启停 systemd 单元并管理开机自启。 */
+enum kx_service_action {
+	KX_SERVICE_START = 0,
+	KX_SERVICE_STOP,
+	KX_SERVICE_ENABLE,
+	KX_SERVICE_DISABLE,
+};
+
+void kx_ui_services_show(struct kx_server *server, bool open,
+	bool from_settings);
+void kx_ui_services_reload(struct kx_server *server);
+bool kx_ui_services_action(struct kx_server *server, const char *id,
+	enum kx_service_action action);
+struct kx_ui_services_state {
+	bool open;
+	int focus;
+	int count;
+	int page;
+	int pages;
+	bool busy;
+	char id[16];
+	bool active;
+	bool enabled;
+	bool installed;
+	char message[160];
+};
+void kx_ui_get_services_state(struct kx_server *server,
+	struct kx_ui_services_state *state);
+
+/* 启动器、设置、应用管理、网络服务、电源菜单或首页已接管键盘。 */
 bool kx_ui_captures_keyboard(struct kx_server *server);
 void kx_ui_launcher_toggle(struct kx_server *server);
 /* games=true 打开游戏库，false 打开应用列表；已打开时直接切换。 */

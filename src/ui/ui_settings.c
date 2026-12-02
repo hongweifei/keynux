@@ -26,6 +26,7 @@ static const char *const row_names[KX_UI_SETTINGS_ROWS] = {
 	"交换 X/Y 键",
 	"长按确认",
 	"应用管理",
+	"网络服务",
 };
 
 static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
@@ -144,10 +145,17 @@ static void adjust_setting(struct kx_ui *ui, int id, int direction) {
 			config->pointer_tap_hold_ms = 5000;
 		}
 		break;
-	default:
+	case 7:
 		if (direction >= 0) {
 			kx_ui_appmgr_show(server, true, true);
 		}
+		return;
+	case 8:
+		if (direction >= 0) {
+			kx_ui_services_show(server, true, true);
+		}
+		return;
+	default:
 		return;
 	}
 
@@ -174,7 +182,7 @@ static void build_row(struct kx_ui *ui, int id) {
 	lv_obj_t *row = lv_obj_create(ui->settings_list);
 	lv_obj_remove_style_all(row);
 	lv_obj_set_width(row, LV_PCT(100));
-	lv_obj_set_height(row, ui->hd ? 52 : 38);
+	lv_obj_set_height(row, ui->hd ? 52 : 34);
 	lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), 0);
 	lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
 	lv_obj_set_style_border_width(row, 1, 0);
@@ -241,7 +249,7 @@ void kx_ui_settings_build(struct kx_ui *ui) {
 	lv_obj_set_flex_flow(ui->settings_list, LV_FLEX_FLOW_COLUMN);
 	lv_obj_set_flex_align(ui->settings_list, LV_FLEX_ALIGN_START,
 		LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-	lv_obj_set_style_pad_row(ui->settings_list, ui->hd ? 8 : 6, 0);
+	lv_obj_set_style_pad_row(ui->settings_list, ui->hd ? 8 : 4, 0);
 	lv_obj_remove_flag(ui->settings_list, LV_OBJ_FLAG_SCROLLABLE);
 
 	for (int id = 0; id < KX_UI_SETTINGS_ROWS; id++) {

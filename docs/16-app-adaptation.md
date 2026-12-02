@@ -72,7 +72,7 @@ sh tests/app-profiles.sh
 
 测试覆盖 31 项：8 个应用画像存在、全部画像语法、按命令名加载、版本化命令回退、Firefox 字体缩放与 Wayland 导出、Chromium 缩放参数导出、VLC 后端导出、htop 与 mpv 专用路径、越界画像名拒绝、mpv 配置与 Wayland 输出。
 
-交叉编译随 `ninja -C build-device` 完成。QEMU 冒烟保持 59 项通过，启动器内置项与窗口生命周期不受画像改动影响。
+交叉编译随 `ninja -C build-device` 完成。QEMU 冒烟保持 66 项通过，启动器内置项与窗口生命周期不受画像改动影响。
 
 ## 当前边界
 

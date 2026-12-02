@@ -146,6 +146,7 @@ stateDiagram-v2
 | 交换 X / Y | 开 / 关 | 同上，作用于实体 X/Y 与内核上报的交换 |
 | 长按选择 | 1.0–5.0 s，步长 0.25 | 单选 Select 进入短时指针模式的持续时间 |
 | 应用管理 | 打开 | 打开全屏应用管理覆盖层；返回时回到设置中心 |
+| 网络服务 | 打开 | 打开全屏网络服务覆盖层；返回时回到设置中心 |
 
 每次调整立即应用，并通过 `kx_config_save()` 原子写入用户配置：优先 `$XDG_CONFIG_HOME/keynux/keynux.conf`，未设置时使用 `~/.config/keynux/keynux.conf`。启动时先加载 `-c` 指定的系统配置，再加载该用户配置覆盖；设置中心保存完整配置快照，系统文件保持只读。保存失败时界面仍保留本次运行时修改，并在顶栏提示。
 
@@ -154,6 +155,20 @@ stateDiagram-v2
 ## 应用管理
 
 应用管理是覆盖在桌面上的全屏页面，与设置中心共用覆盖层 surface。启动器内置“应用管理”，设置中心第 8 行也可进入；从设置进入时按 B 返回设置，从启动器进入时按 B 返回启动器。游戏模式下不打开。
+
+## 网络服务
+
+网络服务页同样覆盖桌面，与设置中心共用覆盖层 surface。入口是设置中心第 9 行“网络服务”，关闭后回到设置中心；IPC `services.open` 进入时关闭后回到启动器。页面只展示 `data/network/services.conf` 登记的服务，首批为 SSH、Samba、VNC 与 DLNA，每页 5 行。
+
+| 按键 | 动作 |
+| --- | --- |
+| 上 / 下、L1 / R1 | 移动焦点与翻页 |
+| A | 启动或停止当前服务 |
+| Y | 设置或取消开机自启 |
+| X | 重新读取状态 |
+| B | 返回设置中心或启动器 |
+
+服务页通过 `keynux-service --plain list` 读取状态，动作交给 `keynux-service start/stop/enable/disable`。未安装的服务显示“未安装”和软件包名，不执行动作。状态读取不需要 root，动作依赖镜像中 `%wheel` 的 `sudo -n` 策略；图形界面不直接调用 systemctl，也不能操作登记表之外的单元。
 
 ```mermaid
 stateDiagram-v2
@@ -193,6 +208,10 @@ Unix 套接字路径 `$XDG_RUNTIME_DIR/keynux-$WAYLAND_DISPLAY.sock`，单请求
 | `apps.reload` | 无 | 重新读取应用清单 |
 | `apps.install` / `apps.remove` | `package` | 提交安装或卸载任务；后台执行，状态由 `apps.state` 查询 |
 | `apps.state` | 无 | 返回完整状态对象 |
+| `services.open` / `services.close` | 无 | 打开或关闭网络服务页，关闭后返回启动器 |
+| `services.reload` | 无 | 重新读取登记表与服务状态 |
+| `services.start` / `services.stop` / `services.enable` / `services.disable` | `id` | 对登记项执行动作；后台执行，状态由 `services.state` 查询 |
+| `services.state` | 无 | 返回完整状态对象 |
 | `ui.key` | `key`，取 `left` / `right` / `up` / `down` / `a` / `b` / `x` / `y` / `l1` / `r1` | 结果，注入一次界面按键 |
 | `kb.toggle` / `kb.hide` | 无 | 键盘可见状态 |
 | `view.launch` | `exec` | 结果（派生进程后返回状态） |
@@ -210,10 +229,10 @@ Unix 套接字路径 `$XDG_RUNTIME_DIR/keynux-$WAYLAND_DISPLAY.sock`，单请求
 响应示例：
 
 ```json
-{"ok":true,"views":2,"layout":"tabbed","tabBar":true,"osk":false,"pointer":false,"device":{"id":"rg35xx-h","name":"Anbernic RG35XX H","width":640,"height":480,"panel":"anbernic,rg35xx-plus-rev6-panel","stick":true},"launcher":{"open":true,"games":false,"page":0,"focus":1,"count":2,"total":2,"pages":1},"settings":{"open":false,"focus":0,"count":8},"apps":{"open":false,"focus":0,"count":8,"page":0,"pages":2,"busy":false,"installedOnly":false,"state":"","message":""},"game":{"active":false,"title":""},"active":1,"tabs":[{"title":"foot","zoom":"fit","active":true}]}
+{"ok":true,"views":2,"layout":"tabbed","tabBar":true,"osk":false,"pointer":false,"device":{"id":"rg35xx-h","name":"Anbernic RG35XX H","width":640,"height":480,"panel":"anbernic,rg35xx-plus-rev6-panel","stick":true},"launcher":{"open":true,"games":false,"page":0,"focus":1,"count":2,"total":2,"pages":1},"settings":{"open":false,"focus":0,"count":9},"apps":{"open":false,"focus":0,"count":8,"page":0,"pages":2,"busy":false,"installedOnly":false,"state":"","message":""},"services":{"open":false,"focus":0,"count":4,"page":0,"pages":1,"busy":false,"id":"ssh","active":false,"enabled":false,"installed":true,"message":""},"game":{"active":false,"title":""},"active":1,"tabs":[{"title":"foot","zoom":"fit","active":true}]}
 ```
 
-`launcher` 字段用于自动验收：`open` 表示可见性，`games` 表示当前显示游戏库，`page` 从 0 开始，`focus` 是当前页内的槽位，`count` 是当前页卡片数，`total` 是应用总数，`pages` 是总页数。翻页后 `focus` 会回到 0；启动或关闭启动器时 `count` 与 `total` 保持不变。`settings` 字段独立表示设置中心：`open` 为可见性，`focus` 为当前行，`count` 为设置行数；设置页打开时 `launcher.open` 为 `false`。`apps` 字段表示应用管理：`open` 为可见性，`focus` 为页内行号，`count` 为过滤后的应用数，`page` 从 0 开始，`pages` 为总页数，`busy` 表示任务进行中，`installedOnly` 表示“已安装”筛选，`state` 与 `message` 来自最近一次任务状态。
+`launcher` 字段用于自动验收：`open` 表示可见性，`games` 表示当前显示游戏库，`page` 从 0 开始，`focus` 是当前页内的槽位，`count` 是当前页卡片数，`total` 是应用总数，`pages` 是总页数。翻页后 `focus` 会回到 0；启动或关闭启动器时 `count` 与 `total` 保持不变。`settings` 字段独立表示设置中心：`open` 为可见性，`focus` 为当前行，`count` 为设置行数；设置页打开时 `launcher.open` 为 `false`。`apps` 字段表示应用管理：`open` 为可见性，`focus` 为页内行号，`count` 为过滤后的应用数，`page` 从 0 开始，`pages` 为总页数，`busy` 表示任务进行中，`installedOnly` 表示“已安装”筛选，`state` 与 `message` 来自最近一次任务状态。`services` 字段表示网络服务：`open` 为可见性，`focus` 为页内行号，`count` 为登记项数，`page` 与 `pages` 为分页，`busy` 表示操作进行中，`id`、`active`、`enabled`、`installed` 是当前焦点项，`message` 来自最近一次操作或错误。
 
 除显式错误外，所有命令的响应都是同一种状态对象，脚本可以只发一条命令就刷新全部界面状态。
 

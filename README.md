@@ -16,6 +16,7 @@
 | 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、8 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
+| 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA 的运行状态与开机自启；SSH 默认关闭 |
 | 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
 | 多机型支持 | 已实现 | 设备树、按键、摇杆有无、面板与指针参数集中到 `data/devices/*.conf`，运行时按机型加载 |
 | 系统更新 | 已实现 | 离线签名包校验、机型过滤、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
@@ -38,6 +39,7 @@
 11. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
 12. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
 13. **内存交换**：`keynux-swap.service` 在图形会话前启用 zram 与低优先级交换文件；zram 按内存比例分配并使用 zstd，交换文件仅在 zram 用尽后承担换出。
+14. **网络服务管理**：`data/network/services.conf` 登记首批网络服务，`keynux-service` 查询状态并通过 `sudo -n systemctl` 启停与设置开机自启；设置中心第 9 行提供图形入口，只操作登记表内的单元。
 
 ## 目录结构
 
@@ -51,7 +53,7 @@ src/                合成器与 keynuxctl（C11 + wlroots 0.20）
   ipc/              Unix 套接字服务与 keynuxctl
 include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、应用专用配置、systemd 单元
-data/network/       iwd、BlueZ 与 UHID 配置
+data/network/       iwd、BlueZ、UHID 配置与网络服务登记表、keynux-service
 data/power/         logind 电源键策略与 polkit 规则
 data/swap/          zram 与磁盘交换配置、启动脚本与 systemd 单元
 data/devices/       机型描述：DTB、面板、摇杆、分辨率与指针参数
@@ -82,7 +84,7 @@ WAYLAND_DISPLAY=wayland-0 foot &
 ./build/keynuxctl screenshot /tmp/keynux.ppm   # 导出当前画面
 ```
 
-`keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`apps.open`、`apps.close`、`apps.reload`、`apps.install`、`apps.remove`、`apps.state`、`power.open`、`power.close`、`power.suspend`、`power.reboot`、`power.off`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md`、`docs/14-power.md` 与 `docs/15-package-and-apps.md`。
+`keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`apps.open`、`apps.close`、`apps.reload`、`apps.install`、`apps.remove`、`apps.state`、`services.open`、`services.close`、`services.reload`、`services.state`、`services.start`、`services.stop`、`services.enable`、`services.disable`、`power.open`、`power.close`、`power.suspend`、`power.reboot`、`power.off`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md`、`docs/14-power.md`、`docs/15-package-and-apps.md` 与 `docs/18-network-services.md`。
 
 ## 测试
 
@@ -90,7 +92,7 @@ WAYLAND_DISPLAY=wayland-0 foot &
 # 编译无警告
 meson setup build --buildtype=debug -Dwerror=true && ninja -C build
 
-# 无头冒烟：59 项断言覆盖窗口、标签、机型、启动器、设置中心、应用管理、电源、输入法、屏幕键盘、缩放、截屏与退出
+# 无头冒烟：66 项断言覆盖窗口、标签、机型、启动器、设置中心、应用管理、网络服务、电源、输入法、屏幕键盘、缩放、截屏与退出
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 
 # 应用画像：清单覆盖、画像语法、启动包装、专用配置
@@ -98,6 +100,9 @@ sh tests/app-profiles.sh
 
 # 内存交换：zram、交换文件、服务依赖与打包声明
 sh tests/swap.sh
+
+# 网络服务：登记表、状态读取、启停、开机自启与编号校验
+sh tests/services.sh
 
 # 软件包服务回归：清单、安装、卸载、权限拒绝、并发与断连
 sh tests/package-manager.sh
@@ -135,6 +140,7 @@ sh tests/update-check.sh
 | X（首页无窗口） | 打开游戏库 |
 | 启动器“设置” | 打开设置中心；方向键选行，←/→ 调整，A 切换，B 返回启动器 |
 | 设置第 8 行“应用管理” | 打开应用管理；A 安装/卸载，X 刷新，Y 切换已安装/全部，L1/R1 翻页，B 返回设置 |
+| 设置第 9 行“网络服务” | 打开网络服务；A 启动/停止，Y 开机自启，X 刷新，L1/R1 翻页，B 返回设置 |
 
 完整键码与状态机见 `docs/02-input-and-keys.md`。实体 X/Y 的丝印顺序与内核上报相反，配置项 `swap_xy=true` 已按丝印校正。屏幕键盘以 layer-shell 图层覆盖在应用之上，键盘区域出现时顶栏与启动器入口保持可用。
 
@@ -159,6 +165,7 @@ sh tests/update-check.sh
 | `docs/15-package-and-apps.md` | 软件包服务、应用清单、命令行、图形应用管理、权限边界与验收 |
 | `docs/16-app-adaptation.md` | 应用启动链、画像、mpv/htop 专用配置、小屏与输入边界 |
 | `docs/17-swap.md` | zram 与磁盘交换的默认值、服务链路、配置与验收 |
+| `docs/18-network-services.md` | 网络服务登记表、SSH 默认策略、权限边界、命令行与图形界面 |
 
 ## 已知边界
 
@@ -167,4 +174,5 @@ sh tests/update-check.sh
 - 屏幕键盘依赖 `wvkbd`，首次启动前需确认该包可用。
 - 系统更新依赖可写根、pacman 缓存中的旧包与已部署的更新公钥；当前采用单根分区，A/B 分区列入后续规划。
 - 应用管理从 Arch 软件仓库安装应用；Keynux 与平台核心包的升级不走应用管理，只走 `keynux-update` 的离线签名包。首次安装需要可用网络与已同步的 pacman 数据库。
+- 网络服务页只管理登记表内的单元；Samba、VNC、DLNA 需要先安装对应软件包，未安装时界面只显示状态与包名。SSH 默认关闭，启用后使用系统账户密码，默认密码应立即修改。
 - 机型描述中的面板与设备树由内核包提供；profile 仅覆盖参数，设备树文件随内核包安装。

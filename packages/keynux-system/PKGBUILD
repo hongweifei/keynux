@@ -1,12 +1,12 @@
 pkgname=keynux-system
 pkgver=0.4.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Keynux 机型描述、系统更新、网络、电源与交换基础配置"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
 depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd' 'pacman'
-  'openssl' 'curl' 'polkit' 'util-linux' 'kmod')
+  'openssl' 'curl' 'polkit' 'util-linux' 'kmod' 'openssh')
 source=()
 install=keynux-system.install
 
@@ -16,6 +16,10 @@ package() {
     "$pkgdir/usr/bin/keynux-net"
   install -Dm755 "$KEYNUX_SRC/data/network/keynux-bt" \
     "$pkgdir/usr/bin/keynux-bt"
+  install -Dm755 "$KEYNUX_SRC/data/network/keynux-service" \
+    "$pkgdir/usr/bin/keynux-service"
+  install -Dm644 "$KEYNUX_SRC/data/network/services.conf" \
+    "$pkgdir/etc/keynux/services.conf"
   install -Dm644 "$KEYNUX_SRC/data/network/iwd-main.conf" \
     "$pkgdir/etc/iwd/main.conf"
   install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-main.conf" \
