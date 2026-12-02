@@ -131,6 +131,84 @@ LABEL keynux
 EOF
 }
 
+boot_write_fstab() {
+	if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
+		return 1
+	fi
+	local root=$1
+	install -d "$root/etc"
+	cat > "$root/etc/fstab" <<EOF
+# 启动分区由 U-Boot 读取，运行时挂载到 /boot 以支持内核、DTB 与 extlinux 的事务化更新。
+LABEL=KEYNUX_BOOT /boot vfat defaults,noatime,umask=0022,nofail,x-systemd.device-timeout=5s 0 2
+EOF
+}
+
+boot_verify() {
+	if [ "$#" -ne 2 ] || [ ! -d "$1" ] || [ ! -d "$2" ]; then
+		return 1
+	fi
+	local boot=$1 directory=$2 conf profile vendor name alias list
+	conf=$boot/extlinux/extlinux.conf
+	[ -s "$boot/Image" ] || {
+		log "启动分区缺少 Image"
+		return 1
+	}
+	[ -f "$conf" ] || {
+		log "启动分区缺少 extlinux.conf"
+		return 1
+	}
+	grep -Eq '^[[:space:]]*LINUX[[:space:]]+/Image[[:space:]]*$' "$conf" || {
+		log "extlinux 缺少 LINUX /Image"
+		return 1
+	}
+	grep -Eq '^[[:space:]]*FDTDIR[[:space:]]+/dtbs[[:space:]]*$' "$conf" || {
+		log "extlinux 缺少 FDTDIR /dtbs"
+		return 1
+	}
+	grep -Eq '^[[:space:]]*APPEND[[:space:]].*root=PARTUUID=' "$conf" || {
+		log "extlinux 缺少根分区参数"
+		return 1
+	}
+	list=$(mktemp) || return 1
+	if ! profile_paths "$directory" > "$list"; then
+		rm -f "$list"
+		return 1
+	fi
+	[ -s "$list" ] || {
+		log "没有可校验的机型描述"
+		rm -f "$list"
+		return 1
+	}
+	while IFS= read -r profile; do
+		vendor=$(profile_vendor "$profile") || vendor=
+		for name in $(profile_dtbs "$profile"); do
+			[ -f "$boot/dtbs/$name" ] || {
+				log "启动分区缺少设备树 $name"
+				rm -f "$list"
+				return 1
+			}
+			if [ -n "$vendor" ] && [ ! -f "$boot/dtbs/$vendor/$name" ]; then
+				log "启动分区缺少厂商设备树 $vendor/$name"
+				rm -f "$list"
+				return 1
+			fi
+		done
+		for alias in $(profile_aliases "$profile"); do
+			[ -f "$boot/dtbs/$alias" ] || {
+				log "启动分区缺少设备树别名 $alias"
+				rm -f "$list"
+				return 1
+			}
+			if [ -n "$vendor" ] && [ ! -f "$boot/dtbs/$vendor/$alias" ]; then
+				log "启动分区缺少厂商别名 $vendor/$alias"
+				rm -f "$list"
+				return 1
+			fi
+		done
+	done < "$list"
+	rm -f "$list"
+}
+
 boot_install() {
 	if [ "$#" -ne 3 ]; then
 		return 1

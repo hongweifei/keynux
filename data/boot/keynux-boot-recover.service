@@ -1,0 +1,15 @@
+[Unit]
+Description=Keynux 启动分区事务恢复
+After=local-fs.target
+RequiresMountsFor=/boot
+Before=keynux.service
+ConditionPathExists=/usr/bin/keynux-boot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/keynux-boot recover
+RemainAfterExit=yes
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

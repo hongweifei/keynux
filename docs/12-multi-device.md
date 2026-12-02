@@ -23,6 +23,8 @@ flowchart TB
 | p1 `KEYNUX_BOOT` | `Image`、`extlinux/extlinux.conf`、全部机型的 `dtbs/` 与厂商子目录 |
 | p2 `KEYNUX_ROOT` | 完整根文件系统与 `/usr/share/keynux/devices/*.conf` |
 
+p1 在运行时通过 `/etc/fstab` 挂载到 `/boot`，由 `keynux-boot` 在系统更新中维护。同一个启动分区包含全部机型的设备树，镜像布局不随机型变化。
+
 `extlinux.conf` 使用 `FDTDIR /dtbs`，不固定单个 `FDT`：
 
 ```

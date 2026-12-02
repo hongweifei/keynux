@@ -1,0 +1,20 @@
+# 启动分区事务：运行时 /boot 挂载、更新备份、校验、回退与开机恢复。
+pkgname=keynux-boot
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux 启动分区事务管理"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('coreutils' 'util-linux')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/boot/keynux-boot" \
+    "$pkgdir/usr/bin/keynux-boot"
+  install -Dm644 "$KEYNUX_SRC/data/boot/device-profile.sh" \
+    "$pkgdir/usr/lib/keynux/device-profile.sh"
+  install -Dm644 "$KEYNUX_SRC/data/boot/keynux-boot-recover.service" \
+    "$pkgdir/usr/lib/systemd/system/keynux-boot-recover.service"
+}

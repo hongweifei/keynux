@@ -47,6 +47,17 @@ check "SP 引导别名" "$(cmp -s "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg3
 check "厂商目录引导别名" "$(cmp -s "$WORK/root/boot/dtbs/$VENDOR/$H_ALIAS" "$WORK/root/boot/dtbs/$VENDOR/sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb" && echo same)" "same"
 check "别名不是符号链接" "$([ ! -L "$WORK/root/boot/dtbs/$H_ALIAS" ] && echo yes || echo no)" "yes"
 
+boot_write_extlinux "$WORK/root/boot" "test-uuid"
+printf 'test-image\n' > "$WORK/root/boot/Image"
+boot_verify "$WORK/root/boot" "$PROFILE_DIR" >/dev/null
+ok "启动分区严格装配校验"
+
+boot_write_fstab "$WORK/root"
+check "写入启动分区挂载" \
+	"$(grep -c '^LABEL=KEYNUX_BOOT /boot vfat ' "$WORK/root/etc/fstab")" "1"
+check "启动分区允许系统继续启动" \
+	"$(grep -c 'nofail' "$WORK/root/etc/fstab")" "1"
+
 mkdir -p "$WORK/missing/usr/lib/modules/test/dtb"
 for dtb in $EXPECTED; do
 	[ "$dtb" = "sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb" ] && continue
@@ -80,6 +91,8 @@ check "extlinux 根分区" "$(grep -c 'root=PARTUUID=test-uuid' "$CONF")" "1"
 
 check "构建使用多机型变量" "$(grep -c 'DEVICES' "$ROOT/image/build-image.sh")" "3"
 check "构建调用启动装配" "$(grep -c 'boot_install "$WORK/mnt"' "$ROOT/image/build-image.sh")" "1"
+check "构建校验启动分区" "$(grep -c 'boot_verify "$WORK/mnt/boot"' "$ROOT/image/build-image.sh")" "1"
+check "构建写入启动挂载" "$(grep -c 'boot_write_fstab "$ROOT"' "$ROOT/image/build-image.sh")" "1"
 check "构建产物命名" "$(grep -c 'keynux-multi.img' "$ROOT/image/build-image.sh")" "1"
 check "启动装配不写死平台" "$(grep -Ec 'sun50i-h700|allwinner' "$ROOT/image/boot-files.sh" || true)" "0"
 check "构建不再使用单机型参数" "$(grep -Ec 'PANEL_VARIANT|KEYNUX_DTB|DEVICE=' "$ROOT/image/build-image.sh" || true)" "0"

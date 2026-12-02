@@ -53,6 +53,8 @@ makepkg -A
 | `/boot/dtbs/allwinner/sun50i-h700-anbernic-rg35xx-*.dtb` | 四款基础 DTB 与 rev6、SP v2 变体 |
 | `/usr/lib/modules/7.2.0/` | 模块与 `modules.dep` |
 
+`/boot` 在运行时是启动分区 p1 的挂载点，`Image` 与 DTB 直接写入 p1。内核包安装的 DTB 以 `dtbs/allwinner/` 为规范来源，`keynux-boot commit` 再生成 `dtbs/` 下的扁平文件与 U-Boot 别名，避免启动时读到上一代设备树。
+
 `keynux-panel-firmware` 安装到 `/usr/lib/firmware/panels/`。Arch 的 `/lib` 指向 `/usr/lib`，内核固件加载器可以找到。
 
 ## 验证顺序

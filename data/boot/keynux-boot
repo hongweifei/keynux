@@ -1,0 +1,528 @@
+#!/bin/sh
+# Keynux 启动分区事务：备份、校验、提交、回退与开机恢复。
+#
+# 启动分区 p1 在运行时挂载到 /boot。keynux-update 在安装包之前调用 begin，
+# 安装完成后调用 commit；任何一步失败都调用 abort 恢复启动分区。开机时
+# keynux-boot-recover.service 会处理未完成事务，避免半更新状态进入桌面。
+set -eu
+
+PROGRAM=${0##*/}
+BOOT_DIR=${KEYNUX_BOOT_DIR:-/boot}
+STATE_DIR=${KEYNUX_BOOT_STATE:-/var/lib/keynux/boot}
+MODULES_DIR=${KEYNUX_MODULES_DIR:-/usr/lib/modules}
+PROFILE_DIR=${KEYNUX_DEVICE_DIR:-/usr/share/keynux/devices}
+PROFILE_LIB=${KEYNUX_PROFILE_LIB:-/usr/lib/keynux/device-profile.sh}
+KERNEL_RELEASE=${KEYNUX_KERNEL_RELEASE:-$(uname -r)}
+
+say() { printf '%s\n' "$*"; }
+warn() { printf '警告：%s\n' "$*" >&2; }
+die() { printf '错误：%s\n' "$*" >&2; exit 1; }
+flush() { command -v sync >/dev/null 2>&1 && sync || true; }
+
+if [ -r "$PROFILE_LIB" ]; then
+	. "$PROFILE_LIB"
+fi
+
+require_write() {
+	if [ "${KEYNUX_BOOT_TEST:-0}" = "1" ]; then
+		return 0
+	fi
+	[ "$(id -u)" -eq 0 ] || die "此操作需要 root 权限"
+}
+
+valid_id() {
+	case "$1" in
+		''|.|..|*[!A-Za-z0-9._-]*) return 1 ;;
+	esac
+}
+
+txn_dir() {
+	valid_id "$1" || return 1
+	printf '%s/txns/%s\n' "$STATE_DIR" "$1"
+}
+
+read_pointer() {
+	name=$1
+	file=$STATE_DIR/$name
+	[ -f "$file" ] || return 1
+	id=$(sed -n '1p' "$file")
+	valid_id "$id" || return 1
+	printf '%s\n' "$id"
+}
+
+write_pointer() {
+	name=$1
+	id=$2
+	valid_id "$id" || return 1
+	tmp=$STATE_DIR/.$name.$$
+	printf '%s\n' "$id" > "$tmp" || return 1
+	mv "$tmp" "$STATE_DIR/$name"
+}
+
+clear_pointer() {
+	rm -f "$STATE_DIR/$1"
+}
+
+ensure_state() {
+	mkdir -p "$STATE_DIR/txns" || die "无法创建状态目录：$STATE_DIR"
+	chmod 755 "$STATE_DIR" "$STATE_DIR/txns" 2>/dev/null || true
+}
+
+require_mount() {
+	case "${KEYNUX_BOOT_REQUIRE_MOUNT:-auto}" in
+		1|yes) return 0 ;;
+		0|no) return 1 ;;
+		*) [ "$BOOT_DIR" = "/boot" ] ;;
+	esac
+}
+
+ensure_boot() {
+	[ -d "$BOOT_DIR" ] || die "启动目录不存在：$BOOT_DIR"
+	if require_mount; then
+		mountpoint -q "$BOOT_DIR" || mount "$BOOT_DIR" ||
+			die "无法挂载启动分区：$BOOT_DIR"
+	fi
+}
+
+check_kernel_release() {
+	case "$KERNEL_RELEASE" in
+		''|*/*|..) die "非法的内核版本：$KERNEL_RELEASE" ;;
+	esac
+}
+
+copy_boot_tree() {
+	source=$1
+	target=$2
+	mkdir -p "$target" || return 1
+	[ -s "$source/Image" ] || return 1
+	[ -d "$source/dtbs" ] || return 1
+	[ -d "$source/extlinux" ] || return 1
+	cp -a "$source/Image" "$target/Image" || return 1
+	cp -a "$source/dtbs" "$target/dtbs" || return 1
+	cp -a "$source/extlinux" "$target/extlinux" || return 1
+	for initramfs in "$source"/initramfs*.img; do
+		[ -f "$initramfs" ] || continue
+		cp -a "$initramfs" "$target/" || return 1
+	done
+}
+
+snapshot_modules() {
+	target=$1
+	[ -d "$MODULES_DIR/$KERNEL_RELEASE" ] || {
+		warn "当前内核模块目录不存在，跳过模块快照：$MODULES_DIR/$KERNEL_RELEASE"
+		return 0
+	}
+	mkdir -p "$target/modules" || return 1
+	rm -rf "$target/modules/$KERNEL_RELEASE"
+	if cp -al "$MODULES_DIR/$KERNEL_RELEASE" "$target/modules/" 2>/dev/null; then
+		return 0
+	fi
+	warn "模块硬链接失败，改为完整复制"
+	cp -a "$MODULES_DIR/$KERNEL_RELEASE" "$target/modules/" || return 1
+}
+
+restore_modules() {
+	source=$1
+	[ -d "$source/modules" ] || return 0
+	for module_dir in "$source/modules"/*; do
+		[ -d "$module_dir" ] || continue
+		release=${module_dir##*/}
+		case "$release" in
+			''|*/*|..) return 1 ;;
+		esac
+		rm -rf "$MODULES_DIR/$release" || return 1
+		mkdir -p "$MODULES_DIR" || return 1
+		cp -a "$module_dir" "$MODULES_DIR/" || return 1
+	done
+}
+
+restore_txn() {
+	txn=$1
+	[ -d "$txn/boot" ] || return 1
+	rm -rf "$BOOT_DIR/Image" "$BOOT_DIR/dtbs" "$BOOT_DIR/extlinux" || return 1
+	cp -a "$txn/boot/Image" "$BOOT_DIR/Image" || return 1
+	cp -a "$txn/boot/dtbs" "$BOOT_DIR/dtbs" || return 1
+	cp -a "$txn/boot/extlinux" "$BOOT_DIR/extlinux" || return 1
+	for initramfs in "$txn/boot"/initramfs*.img; do
+		[ -f "$initramfs" ] || continue
+		cp -a "$initramfs" "$BOOT_DIR/" || return 1
+	done
+	restore_modules "$txn" || return 1
+	flush
+}
+
+verify_core() {
+	conf=$BOOT_DIR/extlinux/extlinux.conf
+	[ -s "$BOOT_DIR/Image" ] || return 1
+	[ -f "$conf" ] || return 1
+	grep -Eq "^[[:space:]]*LINUX[[:space:]]+/Image[[:space:]]*$" "$conf" ||
+		return 1
+	grep -Eq '^[[:space:]]*FDTDIR[[:space:]]+/dtbs[[:space:]]*$' "$conf" ||
+		return 1
+	grep -Eq '^[[:space:]]*APPEND[[:space:]].*root=PARTUUID=' "$conf" ||
+		return 1
+	[ -d "$BOOT_DIR/dtbs" ] || return 1
+	find "$BOOT_DIR/dtbs" -type f -name '*.dtb' -print -quit |
+		grep -q .
+}
+
+verify_all() {
+	command -v profile_paths >/dev/null 2>&1 || return 1
+	verify_core || return 1
+	[ -d "$PROFILE_DIR" ] || return 1
+	profiles=$(mktemp) || return 1
+	if ! profile_paths "$PROFILE_DIR" > "$profiles"; then
+		rm -f "$profiles"
+		return 1
+	fi
+	if [ ! -s "$profiles" ]; then
+		rm -f "$profiles"
+		return 1
+	fi
+	failed=0
+	while IFS= read -r profile; do
+		[ -n "$profile" ] || continue
+		vendor=$(profile_vendor "$profile" || true)
+		dtbs=$(profile_dtbs "$profile" || true)
+		[ -n "$dtbs" ] || {
+			warn "机型描述缺少设备树：$profile"
+			failed=1
+			break
+		}
+		for name in $dtbs; do
+			if [ ! -f "$BOOT_DIR/dtbs/$name" ]; then
+				warn "启动分区缺少设备树：$name"
+				failed=1
+				break
+			fi
+			if [ -n "$vendor" ] &&
+				[ ! -f "$BOOT_DIR/dtbs/$vendor/$name" ]; then
+				warn "启动分区缺少厂商设备树：$vendor/$name"
+				failed=1
+				break
+			fi
+		done
+		[ "$failed" -eq 0 ] || break
+		for alias in $(profile_aliases "$profile"); do
+			if [ ! -f "$BOOT_DIR/dtbs/$alias" ]; then
+				warn "启动分区缺少设备树别名：$alias"
+				failed=1
+				break
+			fi
+			if [ -n "$vendor" ] &&
+				[ ! -f "$BOOT_DIR/dtbs/$vendor/$alias" ]; then
+				warn "启动分区缺少厂商别名：$vendor/$alias"
+				failed=1
+				break
+			fi
+		done
+		[ "$failed" -eq 0 ] || break
+	done < "$profiles"
+	rm -f "$profiles"
+	[ "$failed" -eq 0 ]
+}
+
+copy_if_different() {
+	source=$1
+	target=$2
+	[ "$source" = "$target" ] && return 0
+	cp -f "$source" "$target"
+}
+
+# 内核包只安装 dtbs/<vendor>/<dtb>。提交前把厂商目录作为规范来源，
+# 重建扁平 DTB 与 U-Boot 别名，避免 U-Boot 继续读取上一代文件。
+normalize_layout() {
+	command -v profile_paths >/dev/null 2>&1 || return 1
+	[ -d "$PROFILE_DIR" ] || return 1
+	list=$(mktemp) || return 1
+	if ! profile_paths "$PROFILE_DIR" > "$list"; then
+		rm -f "$list"
+		return 1
+	fi
+	if [ ! -s "$list" ]; then
+		rm -f "$list"
+		return 1
+	fi
+	failed=0
+	while IFS= read -r profile; do
+		[ -n "$profile" ] || continue
+		vendor=$(profile_vendor "$profile" || true)
+		case "$vendor" in
+			*/*|..|.) vendor= ;;
+		esac
+		dtbs=$(profile_dtbs "$profile" || true)
+		[ -n "$dtbs" ] || {
+			warn "机型描述缺少设备树：$profile"
+			failed=1
+			break
+		}
+		for name in $dtbs; do
+			if [ -n "$vendor" ]; then
+				source=$BOOT_DIR/dtbs/$vendor/$name
+				if [ ! -f "$source" ]; then
+					warn "厂商目录缺少规范设备树：$vendor/$name"
+					failed=1
+					break
+				fi
+			else
+				source=$BOOT_DIR/dtbs/$name
+				if [ ! -f "$source" ]; then
+					warn "无法规范化缺失的设备树：$name"
+					failed=1
+					break
+				fi
+			fi
+			if ! copy_if_different "$source" "$BOOT_DIR/dtbs/$name"; then
+				warn "无法写入扁平设备树：$name"
+				failed=1
+				break
+			fi
+			if [ -n "$vendor" ]; then
+				mkdir -p "$BOOT_DIR/dtbs/$vendor" || {
+					failed=1
+					break
+				}
+				if ! copy_if_different "$source" \
+					"$BOOT_DIR/dtbs/$vendor/$name"; then
+					warn "无法写入厂商设备树：$vendor/$name"
+					failed=1
+					break
+				fi
+			fi
+		done
+		[ "$failed" -eq 0 ] || break
+		base=$(profile_dtb "$profile" base) || base=
+		[ -n "$base" ] || continue
+		if [ -n "$vendor" ]; then
+			source=$BOOT_DIR/dtbs/$vendor/$base
+			if [ ! -f "$source" ]; then
+				warn "无法规范化别名：厂商目录缺少 $vendor/$base"
+				failed=1
+				break
+			fi
+		else
+			source=$BOOT_DIR/dtbs/$base
+			if [ ! -f "$source" ]; then
+				warn "无法规范化别名：缺少 $base"
+				failed=1
+				break
+			fi
+		fi
+		for alias in $(profile_aliases "$profile"); do
+			if ! copy_if_different "$source" "$BOOT_DIR/dtbs/$alias"; then
+				warn "无法写入设备树别名：$alias"
+				failed=1
+				break
+			fi
+			if [ -n "$vendor" ]; then
+				mkdir -p "$BOOT_DIR/dtbs/$vendor" || {
+					failed=1
+					break
+				}
+				if ! copy_if_different "$source" \
+					"$BOOT_DIR/dtbs/$vendor/$alias"; then
+					warn "无法写入厂商别名：$vendor/$alias"
+					failed=1
+					break
+				fi
+			fi
+		done
+		[ "$failed" -eq 0 ] || break
+	done < "$list"
+	rm -f "$list"
+	[ "$failed" -eq 0 ]
+}
+
+prune_rollback() {
+	keep=$1
+	old=$(read_pointer rollback || true)
+	write_pointer rollback "$keep" || return 1
+	if [ -n "$old" ] && [ "$old" != "$keep" ]; then
+		rm -rf "$(txn_dir "$old")"
+	fi
+}
+
+new_txn() {
+	stamp=$(date +%Y%m%d-%H%M%S)
+	printf '%s-%s\n' "$stamp" "$$"
+}
+
+cmd_begin() {
+	require_write
+	ensure_state
+	ensure_boot
+	check_kernel_release
+	if pending=$(read_pointer pending); then
+		die "已有未完成的启动事务：$pending"
+	fi
+	id=$(new_txn)
+	txn=$(txn_dir "$id")
+	mkdir -p "$txn" || die "无法创建事务目录：$txn"
+	if ! copy_boot_tree "$BOOT_DIR" "$txn/boot"; then
+		rm -rf "$txn"
+		die "启动分区备份失败"
+	fi
+	if ! snapshot_modules "$txn"; then
+		rm -rf "$txn"
+		die "内核模块备份失败"
+	fi
+	flush
+	{
+		printf 'kernel=%s\n' "$KERNEL_RELEASE"
+		printf 'created=%s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')"
+		printf 'source=%s\n' "$BOOT_DIR"
+	} > "$txn/meta" || die "无法写入事务元数据"
+	printf 'prepared\n' > "$txn/state" || die "无法写入事务状态"
+	write_pointer pending "$id" || die "无法记录待处理事务"
+	say "已备份启动分区：$id"
+}
+
+cmd_commit() {
+	require_write
+	ensure_state
+	ensure_boot
+	pending=$(read_pointer pending) || die "没有待提交的启动事务"
+	txn=$(txn_dir "$pending")
+	[ -d "$txn" ] || die "启动事务目录缺失：$txn"
+	if ! normalize_layout; then
+		die "启动分区布局规范化失败，拒绝提交"
+	fi
+	if ! verify_all; then
+		die "启动分区校验失败，拒绝提交"
+	fi
+	flush
+	printf 'committed\n' > "$txn/state" || die "无法写入事务状态"
+	prune_rollback "$pending" || die "无法更新回退记录"
+	clear_pointer pending
+	flush
+	say "启动分区已提交：$pending"
+}
+
+cmd_abort() {
+	require_write
+	ensure_state
+	ensure_boot
+	pending=$(read_pointer pending) || {
+		say "没有待中止的启动事务"
+		return 0
+	}
+	txn=$(txn_dir "$pending")
+	if [ -d "$txn" ]; then
+		restore_txn "$txn" || die "启动分区恢复失败：$pending"
+		printf 'aborted\n' > "$txn/state" || true
+	fi
+	clear_pointer pending
+	flush
+	say "已恢复启动分区：$pending"
+}
+
+cmd_rollback() {
+	require_write
+	ensure_state
+	ensure_boot
+	rollback=$(read_pointer rollback) || die "没有可用的启动分区回退记录"
+	txn=$(txn_dir "$rollback")
+	[ -d "$txn" ] || die "启动分区回退目录缺失：$txn"
+	restore_txn "$txn" || die "启动分区回退失败"
+	printf 'rolled-back\n' > "$txn/state" || true
+	flush
+	say "已回退启动分区：$rollback"
+}
+
+cmd_recover() {
+	require_write
+	ensure_state
+	ensure_boot
+	if pending=$(read_pointer pending); then
+		txn=$(txn_dir "$pending")
+		if [ -d "$txn" ]; then
+			state=$(sed -n '1p' "$txn/state" 2>/dev/null || true)
+			case "$state" in
+				committed)
+					prune_rollback "$pending" || die "无法完成启动事务"
+					;;
+				*)
+					restore_txn "$txn" || die "启动分区恢复失败：$pending"
+					printf 'recovered\n' > "$txn/state" || true
+					say "已恢复未完成的启动事务：$pending"
+					;;
+			esac
+		fi
+		clear_pointer pending
+	fi
+	flush
+	if verify_core; then
+		say "启动分区正常"
+		return 0
+	fi
+	if rollback=$(read_pointer rollback); then
+		txn=$(txn_dir "$rollback")
+		[ -d "$txn" ] || die "启动分区损坏，回退目录缺失：$txn"
+		restore_txn "$txn" || die "启动分区恢复失败"
+		printf 'recovered\n' > "$txn/state" || true
+		say "启动分区已从备份恢复：$rollback"
+		return 0
+	fi
+	die "启动分区损坏，且没有可用备份"
+}
+
+cmd_verify() {
+	[ -d "$BOOT_DIR" ] || die "启动目录不存在：$BOOT_DIR"
+	if [ "${1:-}" = "--strict" ]; then
+		verify_all || die "启动分区不完整"
+		say "启动分区完整"
+	else
+		verify_core || die "启动分区缺少核心文件"
+		say "启动分区核心文件完整"
+	fi
+}
+
+cmd_status() {
+	say "启动目录：$BOOT_DIR"
+	if verify_core; then
+		say "核心文件：完整"
+	else
+		say "核心文件：异常"
+	fi
+	if pending=$(read_pointer pending); then
+		state=$(sed -n '1p' "$STATE_DIR/txns/$pending/state" 2>/dev/null || true)
+		say "待处理事务：$pending（${state:-未知}）"
+	else
+		say "待处理事务：无"
+	fi
+	if rollback=$(read_pointer rollback); then
+		say "回退备份：$rollback"
+	else
+		say "回退备份：无"
+	fi
+}
+
+usage() {
+	cat <<EOF
+用法：
+  $PROGRAM begin
+  $PROGRAM commit
+  $PROGRAM abort
+  $PROGRAM rollback
+  $PROGRAM recover
+  $PROGRAM verify [--strict]
+  $PROGRAM status
+EOF
+}
+
+COMMAND=${1:-help}
+if [ "$#" -gt 0 ]; then
+	shift
+fi
+
+case "$COMMAND" in
+	begin) cmd_begin ;;
+	commit) cmd_commit ;;
+	abort) cmd_abort ;;
+	rollback) cmd_rollback ;;
+	recover) cmd_recover ;;
+	verify) cmd_verify "$@" ;;
+	status) cmd_status ;;
+	help|--help|-h) usage ;;
+	*) usage; exit 2 ;;
+esac

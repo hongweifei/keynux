@@ -116,7 +116,7 @@ set -euo pipefail
 export KEYNUX_SRC=/root/keynux
 chown -R keynux:keynux /root/keynux
 cd /root/keynux/packages
-for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system keynux-pkg keynux-meta; do
+for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system keynux-pkg keynux-meta; do
   su keynux -c "cd $pkg && KEYNUX_SRC=/root/keynux makepkg -si --noconfirm"
 done
 INNER
@@ -147,6 +147,7 @@ configure_system() {
     "$ROOT/usr/share/fonts/keynux/KeynuxSans.otf"
   install -Dm644 "$KEYNUX_SRC/data/session/99-keynux-fonts.conf" \
     "$ROOT/etc/fonts/conf.d/99-keynux-fonts.conf"
+  boot_write_fstab "$ROOT" || die "写入启动分区挂载配置失败"
   arch-chroot "$ROOT" bash -c "
     ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
     sed -i 's/^#zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen
@@ -156,7 +157,7 @@ configure_system() {
     hwclock --systohc || true
     echo keynux > /etc/hostname
     printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 keynux\n' > /etc/hosts
-    systemctl enable seatd iwd systemd-timesyncd systemd-resolved bluetooth keynux-pkgd keynux-swap
+    systemctl enable seatd iwd systemd-timesyncd systemd-resolved bluetooth keynux-pkgd keynux-swap keynux-boot-recover
     systemctl add-wants multi-user.target bluetooth.service
     ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
     systemctl disable getty@tty1.service || true
@@ -212,6 +213,8 @@ PART
   log "装配 ${#PROFILES[@]} 个机型的设备树"
   boot_install "$WORK/mnt" "$WORK/mnt/boot" "$PROFILE_DIR"
   boot_write_extlinux "$WORK/mnt/boot" "$ROOT_UUID"
+  boot_verify "$WORK/mnt/boot" "$PROFILE_DIR" ||
+    die "启动分区装配校验失败"
 
   if [ -n "${KEYNUX_UBOOT:-}" ]; then
     log "写入引导程序 $KEYNUX_UBOOT；多机型镜像应保留目标卡引导区"

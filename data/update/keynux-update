@@ -8,12 +8,19 @@ VERSION_FILE=${KEYNUX_VERSION_FILE:-/usr/share/keynux/version}
 DEVICE_DIR=${KEYNUX_DEVICE_DIR:-/etc/keynux/devices}
 FALLBACK_DEVICE_DIR=/usr/share/keynux/devices
 PUBLIC_KEY=${KEYNUX_UPDATE_KEY:-/etc/keynux/update-key.pub}
+BOOT_MANAGER=${KEYNUX_BOOT_MANAGER:-/usr/bin/keynux-boot}
+PROFILE_LIB=${KEYNUX_PROFILE_LIB:-/usr/lib/keynux/device-profile.sh}
+PACMAN=${KEYNUX_PACMAN:-pacman}
+PACMAN_CACHE=${KEYNUX_PACMAN_CACHE:-/var/cache/pacman/pkg}
 WORK_ROOT=${TMPDIR:-/tmp}
 
 say() { printf '%s\n' "$*"; }
 warn() { printf '警告：%s\n' "$*" >&2; }
 die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 need_root() { [ "$(id -u)" -eq 0 ] || die "此操作需要 root 权限"; }
+
+[ -r "$PROFILE_LIB" ] || die "机型字段库缺失：$PROFILE_LIB"
+. "$PROFILE_LIB"
 
 cleanup() {
 	if [ -n "${TEMP_DIR:-}" ] && [ -d "$TEMP_DIR" ]; then
@@ -24,23 +31,6 @@ trap cleanup EXIT HUP INT TERM
 
 trim() {
 	printf '%s' "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
-}
-
-profile_value() {
-	[ -f "$1" ] || return 1
-	awk -v key="$2" '
-		/^[ \t]*#/ { next }
-		{
-			split($0, pair, "=")
-			name = pair[1]
-			gsub(/^[ \t]+|[ \t]+$/, "", name)
-			if (name != key) { next }
-			value = substr($0, index($0, "=") + 1)
-			gsub(/^[ \t]+|[ \t]+$/, "", value)
-			print value
-			exit
-		}
-	' "$1"
 }
 
 current_device() {
@@ -100,8 +90,8 @@ current_version() {
 		}' "$VERSION_FILE"
 		return
 	fi
-	if command -v pacman >/dev/null 2>&1; then
-		pacman -Q keynux-meta 2>/dev/null | awk '{ print $2 }'
+	if command -v "$PACMAN" >/dev/null 2>&1; then
+		"$PACMAN" -Q keynux-meta 2>/dev/null | awk '{ print $2 }'
 	fi
 }
 
@@ -288,6 +278,23 @@ check_battery() {
 	done
 }
 
+boot_begin() {
+	[ -x "$BOOT_MANAGER" ] || die "启动分区管理工具缺失：$BOOT_MANAGER"
+	"$BOOT_MANAGER" begin || die "启动分区备份失败，更新未开始"
+}
+
+boot_commit() {
+	"$BOOT_MANAGER" commit
+}
+
+boot_abort() {
+	"$BOOT_MANAGER" abort || warn "启动分区恢复未完成，请检查 $BOOT_MANAGER status"
+}
+
+boot_rollback() {
+	"$BOOT_MANAGER" rollback
+}
+
 confirm_apply() {
 	if [ "${ASSUME_YES:-0}" = "1" ]; then
 		return
@@ -307,13 +314,13 @@ confirm_apply() {
 record_previous_packages() {
 	: > "$STAGE/previous.list"
 	while IFS='|' read -r name pkg_version arch file checksum; do
-		installed=$(pacman -Q "$name" 2>/dev/null || true)
+		installed=$("$PACMAN" -Q "$name" 2>/dev/null || true)
 		if [ -z "$installed" ]; then
 			printf '0|%s||\n' "$name" >> "$STAGE/previous.list"
 			continue
 		fi
 		old_version=${installed#* }
-		cached=$(find /var/cache/pacman/pkg -maxdepth 1 -type f \
+		cached=$(find "$PACMAN_CACHE" -maxdepth 1 -type f \
 			-name "${name}-${old_version}-*.pkg.tar.*" 2>/dev/null | head -1)
 		[ -n "$cached" ] ||
 			die "旧版本 $name-$old_version 不在 pacman 缓存，回退条件不满足"
@@ -325,7 +332,7 @@ record_previous_packages() {
 install_packages() {
 	list=$1
 	root=$2
-	set -- pacman -U --noconfirm
+	set -- "$PACMAN" -U --noconfirm
 	while IFS='|' read -r name pkg_version arch file checksum; do
 		set -- "$@" "$root/$file"
 	done < "$list"
@@ -334,11 +341,11 @@ install_packages() {
 
 restore_previous() {
 	[ -f "$STAGE/previous.list" ] || return 0
-	set -- pacman -U --noconfirm
+	set -- "$PACMAN" -U --noconfirm
 	remove_names=""
 	while IFS='|' read -r was_installed name old_version cached; do
 		if [ "$was_installed" = "0" ]; then
-			if pacman -Q "$name" >/dev/null 2>&1; then
+			if "$PACMAN" -Q "$name" >/dev/null 2>&1; then
 				remove_names="$remove_names $name"
 			fi
 			continue
@@ -348,7 +355,7 @@ restore_previous() {
 	done < "$STAGE/previous.list"
 	if [ -n "$remove_names" ]; then
 		# shellcheck disable=SC2086
-		pacman -Rns --noconfirm $remove_names || return 1
+		"$PACMAN" -Rns --noconfirm $remove_names || return 1
 	fi
 	if [ "$#" -gt 3 ]; then
 		"$@" || return 1
@@ -372,7 +379,7 @@ cmd_apply() {
 	need_root
 	check_free_space
 	check_battery
-	command -v pacman >/dev/null 2>&1 || die "系统更新需要安装 pacman"
+	command -v "$PACMAN" >/dev/null 2>&1 || die "系统更新需要安装 pacman"
 	confirm_apply
 
 	mkdir -p "$STATE_DIR"
@@ -393,9 +400,17 @@ cmd_apply() {
 		cp "$STATE_DIR/current" "$STAGE/previous-state"
 	fi
 
+	boot_begin
 	say "安装 $VERSION"
 	if ! install_packages "$STAGE/packages.list" "$STAGE/packages"; then
-		warn "安装未完成，正在恢复旧版本"
+		warn "安装未完成，正在恢复启动分区与旧版本"
+		boot_abort
+		restore_previous || warn "自动回退未完成，请检查 pacman 缓存与 $STAGE"
+		exit 1
+	fi
+	if ! boot_commit; then
+		warn "启动分区提交失败，正在恢复启动分区与旧版本"
+		boot_abort
 		restore_previous || warn "自动回退未完成，请检查 pacman 缓存与 $STAGE"
 		exit 1
 	fi
@@ -419,8 +434,11 @@ cmd_rollback() {
 		die "回退包目录缺失：${bundle:-空}"
 	[ -f "$bundle/previous.list" ] || die "旧版本记录缺失"
 	STAGE=$bundle
+	if ! boot_rollback; then
+		die "启动分区回退失败，软件包未改动"
+	fi
 	if ! restore_previous; then
-		die "回退未完成，请检查 pacman 缓存"
+		die "启动分区已回退，软件包回退失败，请检查 pacman 缓存"
 	fi
 	if [ -f "$STAGE/previous-state" ]; then
 		cp "$STAGE/previous-state" "$STATE_DIR/current"
@@ -446,10 +464,13 @@ cmd_status() {
 	else
 		say "最近更新：无"
 	fi
-	if command -v pacman >/dev/null 2>&1; then
-		pacman -Q keynux-wm keynux-session keynux-devices keynux-network \
+	if command -v "$PACMAN" >/dev/null 2>&1; then
+		"$PACMAN" -Q keynux-wm keynux-session keynux-devices keynux-network \
 			keynux-services keynux-power keynux-swap keynux-update \
-			keynux-system keynux-meta 2>/dev/null || true
+			keynux-boot keynux-system keynux-meta 2>/dev/null || true
+	fi
+	if [ -x "$BOOT_MANAGER" ]; then
+		"$BOOT_MANAGER" status 2>/dev/null || warn "启动分区状态不可读"
 	fi
 	available=$(df -Pk /var 2>/dev/null | awk 'NR == 2 { print $4 }')
 	if [ -n "$available" ]; then

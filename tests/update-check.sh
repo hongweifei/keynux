@@ -42,6 +42,7 @@ export KEYNUX_UPDATE_STATE=$WORK/state
 export KEYNUX_VERSION_FILE=$WORK/version
 export KEYNUX_DEVICE=rg35xx-h
 export KEYNUX_DEVICE_DIR=$ROOT/data/devices
+export KEYNUX_PROFILE_LIB=$ROOT/data/boot/device-profile.sh
 printf 'keynux 0.3.0\n' > "$KEYNUX_VERSION_FILE"
 mkdir -p "$KEYNUX_UPDATE_STATE"
 
@@ -88,5 +89,10 @@ expect_fail env KEYNUX_UPDATE_KEY=$WORK/public.pem "$PROGRAM" check "$WORK/signe
 
 make_bundle "$WORK/unsigned" "0.4.0" "rg35xx-h"
 expect_fail "$PROGRAM" check "$WORK/unsigned"
+
+grep -q 'boot_begin' "$PROGRAM" && ok
+grep -q 'boot_commit' "$PROGRAM" && ok
+grep -q 'boot_abort' "$PROGRAM" && ok
+grep -q 'boot_rollback' "$PROGRAM" && ok
 
 printf '通过 %d 项\n' "$PASS"

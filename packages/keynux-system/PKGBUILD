@@ -1,18 +1,19 @@
-# 系统组件元包：实际内容由网络、服务、电源、交换、更新与机型包提供。
+# 系统组件元包：实际内容由启动、网络、服务、电源、交换、更新与机型包提供。
 pkgname=keynux-system
 pkgver=0.4.0
-pkgrel=4
-pkgdesc="Keynux 系统组件元包（网络、服务、电源、交换、更新与机型）"
+pkgrel=5
+pkgdesc="Keynux 系统组件元包（启动、网络、服务、电源、交换、更新与机型）"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
-depends=('keynux-network' 'keynux-services' 'keynux-power' 'keynux-swap'
-         'keynux-update' 'keynux-devices')
+depends=('keynux-boot' 'keynux-network' 'keynux-services' 'keynux-power'
+         'keynux-swap' 'keynux-update' 'keynux-devices')
 source=()
 
 package() {
   install -d "$pkgdir/usr/share/keynux"
   printf '%s\n' \
+    'keynux-boot' \
     'keynux-network' \
     'keynux-services' \
     'keynux-power' \

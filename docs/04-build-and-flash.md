@@ -58,6 +58,8 @@ sudo KEYNUX_SRC=/path/to/keynux \
 | p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、全部机型的 `dtbs/` 与厂商子目录 |
 | p2 | ext4，卷标 `KEYNUX_ROOT` | 完整根文件系统 |
 
+p1 在镜像中写入 `Image`、`dtbs/` 与 `extlinux/`，在运行时通过 `/etc/fstab` 的 `LABEL=KEYNUX_BOOT` 挂载到 `/boot`。这份挂载关系是系统更新的一部分：`keynux-update` 安装前由 `keynux-boot begin` 备份 `/boot`，安装后由 `keynux-boot commit` 规范化 DTB 布局并校验，失败时恢复旧启动文件。
+
 `extlinux/extlinux.conf` 由脚本生成，`root=` 使用 `PARTUUID`，保证卡槽顺序变化时仍能找到根分区。`FDTDIR` 让 U-Boot 按当前板型选择设备树：
 
 ```
@@ -81,9 +83,9 @@ flowchart LR
     K --> INIT["systemd → keynux.service"]
 ```
 
-- `boot0` 与 U-Boot 需要针对 H700 与具体机型 DDR 参数构建，属于本仓库之外的前置产物。镜像脚本保留 8MiB 前缀并提供 `KEYNUX_UBOOT` 写入点；写入单一 U-Boot 只适合单板调试，不能保证跨机型引导。
+- `boot0` 与 U-Boot 由 `packages/u-boot-keynux/build.sh` 生成，包含 LPDDR3 与 LPDDR4 两种 DRAM 配置。镜像脚本保留 8MiB 前缀并提供 `KEYNUX_UBOOT` 写入点；写入单一 U-Boot 只适合单板调试，不能保证跨机型引导。
 - 现有 H700 掌机通常已有可用的引导链。把镜像写入原卡时保留前 8MiB 是最直接的跨机型验证路径：`dd` 时使用 `seek` 跳过引导区，或先备份原卡前 8MiB 再写回。
-- 需要从零构建时，按目标板补齐 U-Boot 的 DDR 初始化与设备树，产出 `u-boot-sunxi-with-spl.bin` 后用 `KEYNUX_UBOOT` 传入。要让同一个引导链覆盖全部机型，U-Boot 需要能按板型选择正确的 DDR 配置。
+- 需要从零构建时，用 `packages/u-boot-keynux/build.sh` 选择目标 DRAM 变体，产出 `u-boot-sunxi-with-spl.bin` 后用 `KEYNUX_UBOOT` 传入。要让同一个引导链覆盖全部机型，U-Boot 需要能按板型选择正确的 DDR 配置。
 
 ## 内核与内屏
 
@@ -97,7 +99,7 @@ flowchart LR
 
 因此当前的显示验证路径是 HDMI：H700 的 HDMI 控制器在主线上可用，通过 micro-HDMI 转接可得到 640x480 或 1280x720 输出。内屏显示需要应用上述补丁并自编译内核，用 `KEYNUX_KERNEL_PKG` 装入镜像。
 
-设备树文件由内核包提供。脚本遍历全部机型描述，从 `/boot` 或 `/usr/lib/modules` 查找 `dtb` 与 `dtb_rev6`，去重后复制到启动分区；任一机型的设备树缺失时终止构建，避免产出无法覆盖全部机型的镜像。根文件系统内的 `keynux-devices` 安装全部 `/usr/share/keynux/devices/*.conf`，运行时按设备树标识选择摇杆、指针与面板参数。
+设备树文件由内核包提供。构建脚本遍历全部机型描述，从 `/boot` 或 `/usr/lib/modules` 查找 `dtb` 与 `dtb_rev6`，去重后复制到启动分区；任一机型的设备树缺失时终止构建，避免产出无法覆盖全部机型的镜像。内核包在运行时的安装目标是 `dtbs/<vendor>/`，`keynux-boot commit` 再从这里重建扁平 `dtbs/<dtb>` 与 `aliases`。根文件系统内的 `keynux-devices` 安装全部 `/usr/share/keynux/devices/*.conf`，运行时按设备树标识选择摇杆、指针与面板参数。
 
 ## 烧录
 

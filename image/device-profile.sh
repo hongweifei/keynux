@@ -1,71 +1,8 @@
-#!/bin/bash
-# 读取 data/devices/*.conf 的键值，供镜像构建与测试脚本共用。
-profile_value() {
-	if [ "$#" -ne 2 ] || [ ! -f "$1" ]; then
-		return 1
-	fi
-	awk -v key="$2" '
-		/^[ \t]*#/ { next }
-		{
-			split($0, pair, "=")
-			name = pair[1]
-			gsub(/^[ \t]+|[ \t]+$/, "", name)
-			if (name != key) { next }
-			value = substr($0, index($0, "=") + 1)
-			gsub(/^[ \t]+|[ \t]+$/, "", value)
-			print value
-			exit
-		}
-	' "$1"
-}
+#!/bin/sh
+# 构建侧入口：字段解析位于 data/boot/，运行时包安装同一份文件。
+#
+# 该文件被 build-image.sh 与 tests/*.sh 以 source 方式加载。$0 是调用脚本，
+# 因此用调用脚本所在目录解析仓库根，兼容从仓库根或子目录执行。
 
-profile_paths() {
-	if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
-		return 1
-	fi
-	find "$1" -maxdepth 1 -type f -name '*.conf' | sort
-}
-
-profile_ids() {
-	local profile id
-	for profile in "$@"; do
-		id=$(profile_value "$profile" id) || continue
-		[ -n "$id" ] && printf '%s\n' "$id"
-	done
-}
-
-profile_dtb() {
-	if [ "$#" -ne 2 ]; then
-		return 1
-	fi
-	if [ "$2" = "rev6" ]; then
-		profile_value "$1" dtb_rev6
-	else
-		profile_value "$1" dtb
-	fi
-}
-
-profile_vendor() {
-	if [ "$#" -ne 1 ]; then
-		return 1
-	fi
-	profile_value "$1" vendor
-}
-
-profile_aliases() {
-	if [ "$#" -ne 1 ]; then
-		return 1
-	fi
-	profile_value "$1" aliases
-}
-
-profile_dtbs() {
-	if [ "$#" -ne 1 ]; then
-		return 1
-	fi
-	local key dtb
-	for key in dtb dtb_rev6; do
-		dtb=$(profile_value "$1" "$key") || continue
-		[ -n "$dtb" ] && printf '%s\n' "$dtb"
-	done
-}
+_keynux_lib=$(CDPATH= cd -- "$(dirname -- "$0")/../data/boot" && pwd)
+. "$_keynux_lib/device-profile.sh"

@@ -19,8 +19,13 @@ for pkg in keynux-network keynux-services keynux-power keynux-swap \
 	check "$pkg 替换旧系统包" \
 		"$(grep -c "replaces=('keynux-system<0.4.0-4')" "$PKGS/$pkg/PKGBUILD" || true)" "1"
 done
+check "包定义 keynux-boot" \
+	"$(grep -c '^pkgname=keynux-boot$' "$PKGS/keynux-boot/PKGBUILD" || true)" "1"
+check "更新包依赖启动包" \
+	"$(grep -c "'keynux-boot'" "$PKGS/keynux-update/PKGBUILD" || true)" "1"
 
 DEPENDS=$(sed -n '/^depends=(/,/)$/p' "$SYSTEM")
+check "元包依赖启动包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-boot'" || true)" "1"
 check "元包依赖网络包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-network'" || true)" "1"
 check "元包依赖服务包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-services'" || true)" "1"
 check "元包依赖电源包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-power'" || true)" "1"
@@ -36,16 +41,25 @@ check "服务包安装服务命令" "$(grep -c 'data/network/keynux-service' "$P
 check "电源包安装 logind 配置" "$(grep -c 'data/power/10-keynux-logind.conf' "$PKGS/keynux-power/PKGBUILD" || true)" "1"
 check "交换包安装交换脚本" "$(grep -c 'data/swap/keynux-swap"' "$PKGS/keynux-swap/PKGBUILD" || true)" "1"
 check "更新包安装更新命令" "$(grep -c 'data/update/keynux-update' "$PKGS/keynux-update/PKGBUILD" || true)" "1"
+check "启动包安装事务命令" "$(grep -c 'data/boot/keynux-boot' "$PKGS/keynux-boot/PKGBUILD" || true)" "2"
+check "启动包安装字段库" "$(grep -c 'data/boot/device-profile.sh' "$PKGS/keynux-boot/PKGBUILD" || true)" "1"
+check "启动包安装恢复单元" "$(grep -c 'keynux-boot-recover.service' "$PKGS/keynux-boot/PKGBUILD" || true)" "2"
 check "机型包安装设备描述" "$(grep -c 'data/devices' "$PKGS/keynux-devices/PKGBUILD" || true)" "1"
 
 check "镜像构建顺序" \
-	"$(grep -c 'keynux-devices keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system' "$ROOT/image/build-image.sh" || true)" "1"
+	"$(grep -c 'keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system' "$ROOT/image/build-image.sh" || true)" "1"
+check "元包登记启动包" \
+	"$(grep -c "'keynux-boot'" "$SYSTEM" || true)" "2"
 check "更新清单包含网络包" \
 	"$(grep -c '^package = keynux-network ' "$ROOT/data/update/manifest.example" || true)" "1"
+check "更新清单包含启动包" \
+	"$(grep -c '^package = keynux-boot ' "$ROOT/data/update/manifest.example" || true)" "1"
 check "更新清单包含元包" \
 	"$(grep -c '^package = keynux-system ' "$ROOT/data/update/manifest.example" || true)" "1"
 check "状态查询包含网络包" \
 	"$(grep -c 'keynux-network' "$ROOT/data/update/keynux-update" || true)" "1"
+check "状态查询包含启动包" \
+	"$(grep -c 'keynux-boot' "$ROOT/data/update/keynux-update" || true)" "2"
 
 printf '\n通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

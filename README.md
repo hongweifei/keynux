@@ -19,7 +19,7 @@
 | 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA 的运行状态与开机自启；SSH 默认关闭 |
 | 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
 | 多机型支持 | 已实现 | 单个镜像包含首发平台四款机型的 DTB 与 profile；描述中的 `soc`、`vendor`、`aliases` 驱动启动分区装配，运行时按 `keynux-dt-id` 加载机型参数 |
-| 系统更新 | 已实现 | 离线签名包校验、机型过滤、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
+| 系统更新 | 已实现 | 离线签名包校验、机型过滤、p1 启动分区事务、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
 | 打包与镜像脚本 | 已实现 | Keynux 包与统一镜像脚本，默认收集全部机型 DTB，输出 `keynux-multi.img`；启动装配不包含平台名称 |
 | H700 内屏显示 | 待内核补丁合入 | 主线 DTS 缺少 DE33、TCON 与面板节点，见 `docs/04-build-and-flash.md` |
 | 界面验证 | 无头环境通过 | 640x480 与 1280x720 的首页、顶栏、启动器、游戏库、设置中心与窗口截图均已验证；电源顶栏与电源菜单在 640x480 下单独验证 |
@@ -34,13 +34,13 @@
 6. **设置持久化**：设置中心直接修改运行时配置并立即应用，写入 `$XDG_CONFIG_HOME/keynux/keynux.conf` 或 `~/.config/keynux/keynux.conf`；启动时先读系统配置，再用用户配置覆盖。
 7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
 8. **机型描述**：`data/devices/*.conf` 保存 SoC、设备树厂商目录、U-Boot 回退别名、面板、是否带摇杆、默认分辨率与指针参数；构建时按描述把全部 DTB 收进启动分区，U-Boot 按 `FDTDIR /dtbs` 选择设备树，之后按设备树标识应用 profile，再叠加系统与用户配置。
-9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型，用 pacman 单事务安装；旧包缓存与 `/etc/keynux` 备份支持回退。
+9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型；安装前由 `keynux-boot begin` 备份 `/boot` 与当前模块，安装后规范化 DTB、校验 `extlinux.conf` 并提交。旧包缓存、`/etc/keynux` 与启动分区备份支持回退，未完成事务由开机服务恢复。
 10. **包管理与应用管理**：`keynux-pkgd` 以 root 运行，向用户组开放的 Unix 套接字提供安装、卸载、搜索与刷新；`keynux-pkg` 是命令行客户端，应用管理页读取同一清单并提交任务。服务只接受合法包名与清单内应用，保护 Keynux 与平台核心包；系统核心更新继续由 `keynux-update` 的离线签名包完成。
 11. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
 12. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
 13. **内存交换**：`keynux-swap.service` 在图形会话前启用 zram 与低优先级交换文件；zram 按内存比例分配并使用 zstd，交换文件仅在 zram 用尽后承担换出。
 14. **网络服务管理**：`data/network/services.conf` 登记首批网络服务，`keynux-service` 查询状态并通过 `sudo -n systemctl` 启停与设置开机自启；设置中心第 9 行提供图形入口，只操作登记表内的单元。
-15. **系统包拆分**：`keynux-system` 作为元包，网络、服务、电源、交换、更新与机型描述分别由职责更窄的包提供；组件包替换旧单体包，镜像构建与离线更新清单按拆包后的顺序处理。
+15. **系统包拆分**：`keynux-system` 作为元包，启动、网络、服务、电源、交换、更新与机型描述分别由职责更窄的包提供；组件包替换旧单体包，镜像构建与离线更新清单按拆包后的顺序处理。
 
 ## 目录结构
 
@@ -59,6 +59,7 @@ data/power/         logind 电源键策略与 polkit 规则
 data/swap/          zram 与磁盘交换配置、启动脚本与 systemd 单元
 data/devices/       机型描述：DTB、面板、摇杆、分辨率与指针参数
 data/update/        离线更新命令与 manifest 示例
+data/boot/          启动分区事务、字段解析库与开机恢复单元
 data/apps/          应用清单（.app）
 data/pkg/           软件包服务 systemd 单元
 third_party/        LVGL 9.3 源码与 lv_conf.h
@@ -113,7 +114,9 @@ sh tests/package-manager.sh
 
 # 机型描述、更新清单与镜像装配测试
 sh tests/device-profiles.sh
+sh tests/boot.sh
 sh tests/update-check.sh
+sh tests/update-apply.sh
 sh tests/image-build.sh
 ```
 
@@ -175,9 +178,10 @@ sh tests/image-build.sh
 ## 已知边界
 
 - 内屏需要带 DE33/TCON/面板节点的内核；主线内核当前可通过 HDMI 输出工作。
-- U-Boot 引导链使用外部提供的 `u-boot-sunxi-with-spl.bin`，镜像脚本保留原引导区内容。
+- U-Boot 引导链由 `packages/u-boot-keynux` 构建，按 LPDDR3/LPDDR4 选择变体；镜像脚本保留原引导区内容。
 - 屏幕键盘依赖 `wvkbd`，首次启动前需确认该包可用。
-- 系统更新依赖可写根、pacman 缓存中的旧包与已部署的更新公钥；当前采用单根分区，A/B 分区列入后续规划。
+- 系统更新依赖可写根、pacman 缓存中的旧包与已部署的更新公钥；p1 启动分区在运行时挂载到 `/boot`，由 `keynux-boot` 事务化更新。当前采用单根分区，A/B 分区列入后续规划。
+- 启动分区挂载与开机恢复服务随镜像发布；旧镜像需要重新构建，或手动写入 `/etc/fstab` 并启用 `keynux-boot-recover.service`。
 - 应用管理从 Arch 软件仓库安装应用；Keynux 与平台核心包的升级不走应用管理，只走 `keynux-update` 的离线签名包。首次安装需要可用网络与已同步的 pacman 数据库。
 - 网络服务页只管理登记表内的单元；Samba、VNC、DLNA 需要先安装对应软件包，未安装时界面只显示状态与包名。SSH 默认关闭，启用后使用系统账户密码，默认密码应立即修改。
 - 机型描述中的面板与设备树由内核包提供；profile 仅覆盖参数，设备树文件随内核包安装。

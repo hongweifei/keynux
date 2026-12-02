@@ -1,7 +1,7 @@
 [Unit]
 Description=Keynux 图形会话
-After=seatd.service systemd-user-sessions.service keynux-pkgd.service
-Wants=seatd.service keynux-pkgd.service
+After=seatd.service systemd-user-sessions.service keynux-pkgd.service keynux-boot-recover.service
+Wants=seatd.service keynux-pkgd.service keynux-boot-recover.service
 Conflicts=getty@tty1.service
 Before=graphical.target
 

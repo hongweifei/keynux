@@ -108,6 +108,12 @@ Keynux 操作指引
     sudo keynux-update apply --dry-run /path/to/bundle
     sudo keynux-update apply --yes /path/to/bundle
     sudo keynux-update rollback
+    keynux-boot status
+    keynux-boot verify --strict
+
+  p1 启动分区在运行时挂载到 /boot，内核、设备树与 extlinux.conf 由 keynux-boot
+  事务化更新。更新中断时，keynux-boot-recover 在下次开机恢复上一代启动文件与模块；
+  也可手动执行 sudo keynux-boot rollback。
 
   更新前确认电量高于 20%，/var 至少有 512MiB 可用空间，
   并在 /var/cache/pacman/pkg 中保留当前版本包；条件不满足时命令会终止更新。
