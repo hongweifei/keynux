@@ -9,6 +9,7 @@
 #include "keynux/layer.h"
 #include "keynux/library.h"
 #include "keynux/output.h"
+#include "keynux/power.h"
 #include "keynux/seat.h"
 #include "keynux/ui.h"
 #include "keynux/xdg.h"
@@ -143,6 +144,7 @@ struct kx_server *kx_server_create(const char *config_path, bool headless,
 	server->xwayland = wlr_xwayland_create(server->display,
 		server->compositor, true);
 
+	server->power = kx_power_create(server);
 	server->input = kx_input_create(server);
 	server->ipc = kx_ipc_create(server);
 	kx_layout_init(server);

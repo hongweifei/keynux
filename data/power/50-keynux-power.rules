@@ -1,0 +1,14 @@
+/* Keynux 会话：允许本地活跃的 wheel 用户经 logind 休眠、重启与关机。 */
+polkit.addRule(function(action, subject) {
+    var allowed = [
+        "org.freedesktop.login1.suspend",
+        "org.freedesktop.login1.reboot",
+        "org.freedesktop.login1.power-off"
+    ];
+    if (allowed.indexOf(action.id) >= 0 &&
+            subject.isInGroup("wheel") &&
+            subject.local &&
+            subject.active) {
+        return polkit.Result.YES;
+    }
+});

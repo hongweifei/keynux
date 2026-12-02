@@ -1,6 +1,7 @@
 #include "ui_internal.h"
 
 #include "keynux/output.h"
+#include "keynux/power.h"
 #include "keynux/view.h"
 
 #include <dirent.h>
@@ -14,6 +15,8 @@
 #define COLOR_TEXT 0xf2f6fc
 #define COLOR_MUTED 0x91a0b8
 #define COLOR_ACCENT 0x5b9cff
+#define COLOR_OK 0x6ee7b7
+#define COLOR_DANGER 0xff6b6b
 
 static uint64_t hash_bytes(uint64_t hash, const void *data, size_t len) {
 	const unsigned char *bytes = data;
@@ -138,6 +141,12 @@ void kx_ui_bar_build(struct kx_ui *ui) {
 	lv_obj_set_style_text_font(ui->sys, ui->font_small, 0);
 	lv_obj_set_style_text_color(ui->sys, lv_color_hex(COLOR_ACCENT), 0);
 
+	ui->battery = lv_label_create(ui->bar_root);
+	lv_label_set_text(ui->battery, "");
+	lv_obj_set_style_text_font(ui->battery, ui->font_small, 0);
+	lv_obj_set_style_text_color(ui->battery, lv_color_hex(COLOR_TEXT), 0);
+	lv_obj_add_flag(ui->battery, LV_OBJ_FLAG_HIDDEN);
+
 	ui->clock = lv_label_create(ui->bar_root);
 	lv_label_set_text(ui->clock, "--:--");
 	lv_obj_set_style_text_font(ui->clock, ui->font_small, 0);
@@ -165,6 +174,11 @@ void kx_ui_bar_update(struct kx_ui *ui) {
 		? kx_output_view_index(ui->output, ui->output->active) : -1;
 
 	int available = ui->width - 150 - (count > 0 ? 4 * (count - 1) : 0);
+	struct kx_power_status power;
+	kx_power_get_status(ui->server->power, &power);
+	if (power.battery_present) {
+		available -= ui->hd ? 58 : 44;
+	}
 	if (available < 80) {
 		available = 80;
 	}
@@ -254,6 +268,43 @@ static bool net_has_wireless(void) {
 	return found;
 }
 
+static void update_battery(struct kx_ui *ui) {
+	struct kx_power_status power;
+	kx_power_get_status(ui->server->power, &power);
+	if (!power.battery_present) {
+		if (ui->battery_text[0] != '\0') {
+			ui->battery_text[0] = '\0';
+			lv_label_set_text(ui->battery, "");
+		}
+		lv_obj_add_flag(ui->battery, LV_OBJ_FLAG_HIDDEN);
+		return;
+	}
+
+	char text[16];
+	if (power.capacity < 0) {
+		snprintf(text, sizeof(text), "--%%");
+	} else {
+		snprintf(text, sizeof(text), "%d%%%s", power.capacity,
+			power.battery_state == KX_POWER_BATTERY_CHARGING ||
+				(power.battery_state == KX_POWER_BATTERY_FULL &&
+					power.ac_online) ? "+" : "");
+	}
+	if (strcmp(text, ui->battery_text) != 0) {
+		snprintf(ui->battery_text, sizeof(ui->battery_text), "%s", text);
+		lv_label_set_text(ui->battery, text);
+	}
+	uint32_t color = COLOR_TEXT;
+	if (power.battery_state == KX_POWER_BATTERY_CHARGING ||
+			(power.battery_state == KX_POWER_BATTERY_FULL &&
+				power.ac_online)) {
+		color = COLOR_OK;
+	} else if (power.capacity >= 0 && power.capacity <= 10) {
+		color = COLOR_DANGER;
+	}
+	lv_obj_set_style_text_color(ui->battery, lv_color_hex(color), 0);
+	lv_obj_remove_flag(ui->battery, LV_OBJ_FLAG_HIDDEN);
+}
+
 void kx_ui_bar_system(struct kx_ui *ui) {
 	if (ui == NULL || ui->sys == NULL) {
 		return;
@@ -263,6 +314,7 @@ void kx_ui_bar_system(struct kx_ui *ui) {
 		return;
 	}
 	ui->sys_last_ms = now;
+	update_battery(ui);
 
 	char text[32] = "";
 	if (net_has_wireless()) {

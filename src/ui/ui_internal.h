@@ -21,6 +21,7 @@
 #define KX_UI_MAX_APPS 96
 #define KX_UI_PAGE_SIZE 9
 #define KX_UI_SETTINGS_ROWS 7
+#define KX_UI_POWER_ROWS 3
 #define KX_UI_SETTINGS_EXEC "__keynux_settings__"
 
 struct kx_ui_surface;
@@ -65,8 +66,10 @@ struct kx_ui {
 	lv_obj_t *clock;
 	lv_obj_t *status;
 	lv_obj_t *sys;
+	lv_obj_t *battery;
 	uint64_t sys_last_ms;
 	char sys_text[32];
+	char battery_text[16];
 	lv_obj_t *overlay_root;
 	lv_obj_t *home;
 	lv_obj_t *launcher;
@@ -82,12 +85,23 @@ struct kx_ui {
 	lv_obj_t *settings_values[KX_UI_SETTINGS_ROWS];
 	int settings_focus;
 
+	lv_obj_t *power;
+	lv_obj_t *power_list;
+	lv_obj_t *power_detail;
+	lv_obj_t *power_rows[KX_UI_POWER_ROWS];
+	lv_obj_t *power_values[KX_UI_POWER_ROWS];
+	int power_focus;
+	int power_confirm;
+	uint64_t power_last_ms;
+
 	lv_group_t *group;
 	lv_group_t *settings_group;
+	lv_group_t *power_group;
 	lv_indev_t *pointer;
 
 	bool launcher_open;
 	bool settings_open;
+	bool power_open;
 	bool home_visible;
 	enum kx_launcher_mode launcher_mode;
 	bool pointer_down;
@@ -148,6 +162,11 @@ void kx_ui_overlay_launch(struct kx_ui *ui);
 void kx_ui_settings_build(struct kx_ui *ui);
 void kx_ui_settings_update(struct kx_ui *ui);
 bool kx_ui_settings_key(struct kx_ui *ui, enum kx_btn button, bool pressed);
+
+/* ui_power.c */
+void kx_ui_power_build(struct kx_ui *ui);
+void kx_ui_power_update(struct kx_ui *ui);
+bool kx_ui_power_key(struct kx_ui *ui, enum kx_btn button, bool pressed);
 
 /* ui.c */
 struct kx_ui *kx_ui_for_output(struct kx_output *output);

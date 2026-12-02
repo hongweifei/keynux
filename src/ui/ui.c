@@ -3,6 +3,7 @@
 #include "keynux/core.h"
 #include "keynux/library.h"
 #include "keynux/output.h"
+#include "keynux/power.h"
 #include "keynux/view.h"
 
 #include <stdio.h>
@@ -52,7 +53,7 @@ static void ui_flush_cb(lv_display_t *display, const lv_area_t *area,
 static void pointer_read(lv_indev_t *indev, lv_indev_data_t *data) {
 	struct kx_ui *ui = lv_indev_get_user_data(indev);
 	if (ui == NULL || (!ui->launcher_open && !ui->home_visible &&
-			!ui->settings_open)) {
+			!ui->settings_open && !ui->power_open)) {
 		data->state = LV_INDEV_STATE_RELEASED;
 		return;
 	}
@@ -101,6 +102,10 @@ static void destroy_ui_surfaces(struct kx_ui *ui) {
 		lv_group_delete(ui->settings_group);
 		ui->settings_group = NULL;
 	}
+	if (ui->power_group != NULL) {
+		lv_group_delete(ui->power_group);
+		ui->power_group = NULL;
+	}
 	if (ui->bar_display != NULL) {
 		lv_display_delete(ui->bar_display);
 		ui->bar_display = NULL;
@@ -136,10 +141,18 @@ static void destroy_ui_surfaces(struct kx_ui *ui) {
 		ui->settings_rows[i] = NULL;
 		ui->settings_values[i] = NULL;
 	}
+	ui->power = NULL;
+	ui->power_list = NULL;
+	ui->power_detail = NULL;
+	for (int i = 0; i < KX_UI_POWER_ROWS; i++) {
+		ui->power_rows[i] = NULL;
+		ui->power_values[i] = NULL;
+	}
 	ui->tabs = NULL;
 	ui->clock = NULL;
 	ui->status = NULL;
 	ui->sys = NULL;
+	ui->battery = NULL;
 }
 
 static bool build_ui(struct kx_ui *ui) {
@@ -179,8 +192,9 @@ static bool build_ui(struct kx_ui *ui) {
 	lv_indev_set_display(ui->pointer, ui->overlay_display);
 	lv_indev_set_read_cb(ui->pointer, pointer_read);
 	lv_indev_set_user_data(ui->pointer, ui);
-	lv_indev_set_group(ui->pointer, ui->settings_open
-		? ui->settings_group : ui->group);
+	lv_indev_set_group(ui->pointer, ui->power_open
+		? ui->power_group : (ui->settings_open
+			? ui->settings_group : ui->group));
 	lv_display_set_default(previous);
 	return true;
 }
@@ -236,6 +250,7 @@ void kx_ui_update(struct kx_ui *ui) {
 		/* 输出尺寸变化时重建整个界面层，避免保留旧坐标。 */
 		bool launcher_open = ui->launcher_open;
 		bool settings_open = ui->settings_open;
+		bool power_open = ui->power_open;
 		destroy_ui_surfaces(ui);
 		ui->width = width;
 		ui->height = height;
@@ -244,6 +259,7 @@ void kx_ui_update(struct kx_ui *ui) {
 		select_fonts(ui);
 		ui->launcher_open = launcher_open;
 		ui->settings_open = settings_open;
+		ui->power_open = power_open;
 		if (!build_ui(ui)) {
 			return;
 		}
@@ -269,8 +285,11 @@ void kx_ui_update_all(struct kx_server *server) {
 }
 
 void kx_ui_tick(struct kx_server *server) {
-	(void)server;
 	lv_timer_handler();
+	char notice[80];
+	if (kx_power_take_notice(server->power, notice, sizeof(notice))) {
+		kx_ui_toast(server, notice);
+	}
 	struct kx_output *output;
 	wl_list_for_each(output, &server->outputs, link) {
 		struct kx_ui *ui = output->ui;
@@ -278,6 +297,13 @@ void kx_ui_tick(struct kx_server *server) {
 		if (ui->game_mode) continue;
 		kx_ui_bar_clock(ui);
 		kx_ui_bar_system(ui);
+		if (ui->power_open) {
+			uint64_t now = tick_ms();
+			if (now - ui->power_last_ms >= 1000) {
+				ui->power_last_ms = now;
+				kx_ui_power_update(ui);
+			}
+		}
 		if (ui->toast_until != 0 &&
 				(uint64_t)tick_ms() >= ui->toast_until) {
 			ui->toast_until = 0;
@@ -311,6 +337,7 @@ void kx_ui_set_game_mode(struct kx_ui *ui, bool enabled) {
 	if (enabled) {
 		ui->launcher_open = false;
 		ui->settings_open = false;
+		ui->power_open = false;
 		ui->home_visible = false;
 		ui->pointer_down = false;
 		ui->toast_until = 0;
@@ -372,6 +399,13 @@ void kx_ui_launcher_toggle(struct kx_server *server) {
 			lv_indev_set_group(ui->pointer, ui->group);
 		}
 	}
+	if (ui->power_open) {
+		ui->power_open = false;
+		ui->power_confirm = -1;
+		if (ui->pointer != NULL && ui->group != NULL) {
+			lv_indev_set_group(ui->pointer, ui->group);
+		}
+	}
 	ui->launcher_open = !ui->launcher_open;
 	if (ui->launcher_open) {
 		ui->launcher_mode = KX_LAUNCHER_APPS;
@@ -391,6 +425,13 @@ void kx_ui_launcher_show(struct kx_server *server, bool games) {
 	struct kx_ui *ui = output->ui;
 	if (ui->game_mode) {
 		return;
+	}
+	if (ui->power_open) {
+		ui->power_open = false;
+		ui->power_confirm = -1;
+		if (ui->pointer != NULL && ui->group != NULL) {
+			lv_indev_set_group(ui->pointer, ui->group);
+		}
 	}
 	bool mode_changed = ui->launcher_mode !=
 		(games ? KX_LAUNCHER_GAMES : KX_LAUNCHER_APPS);
@@ -461,6 +502,9 @@ bool kx_ui_handle_button(struct kx_server *server, enum kx_btn button,
 	if (ui->game_mode) {
 		return false;
 	}
+	if (ui->power_open) {
+		return kx_ui_power_key(ui, button, pressed);
+	}
 	if (ui->settings_open) {
 		return kx_ui_settings_key(ui, button, pressed);
 	}
@@ -489,7 +533,8 @@ bool kx_ui_pointer_contains(struct kx_server *server, double x, double y) {
 	if (ui->game_mode) {
 		return false;
 	}
-	if (!ui->launcher_open && !ui->home_visible && !ui->settings_open) {
+	if (!ui->launcher_open && !ui->home_visible && !ui->settings_open &&
+			!ui->power_open) {
 		return false;
 	}
 	return x >= output->x && x < output->x + output->width &&

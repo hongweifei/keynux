@@ -32,8 +32,19 @@ struct kx_view;
 struct kx_output;
 struct kx_input;
 struct kx_ipc;
+struct kx_power;
 
 #define KX_BAR_HEIGHT 28
+
+enum kx_power_key_action {
+	KX_POWER_KEY_MENU = 0,    /* 打开电源菜单 */
+	KX_POWER_KEY_SUSPEND = 1, /* 直接休眠 */
+};
+
+enum kx_lid_action {
+	KX_LID_SUSPEND = 0, /* 合盖后休眠 */
+	KX_LID_IGNORE = 1,  /* 忽略合盖 */
+};
 
 enum kx_layout_mode {
 	KX_LAYOUT_TABBED = 0, /* 新窗口进入新标签 */
@@ -61,6 +72,11 @@ struct kx_config {
 	double pointer_max_speed;
 	int pointer_tap_hold_ms;
 	bool swap_xy;
+	enum kx_power_key_action power_key_action;
+	enum kx_lid_action lid_action;
+	int lid_suspend_delay_ms;
+	int low_battery_percent;
+	int critical_battery_percent;
 };
 
 struct kx_server {
@@ -94,6 +110,7 @@ struct kx_server {
 	struct kx_output *focused_output;
 	struct kx_input *input;
 	struct kx_ipc *ipc;
+	struct kx_power *power;
 
 	struct wl_list views;     /* kx_view.link，全局窗口顺序 */
 	struct wl_list outputs;   /* kx_output.link */

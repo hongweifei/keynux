@@ -77,7 +77,7 @@ install_base() {
     base base-devel "${kernel_pkgs[@]}" \
     meson ninja git curl seatd xorg-xwayland foot wvkbd \
     pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
-    noto-fonts ttf-dejavu xcursor-themes sudo nano \
+    noto-fonts ttf-dejavu xcursor-themes sudo nano polkit \
     dosfstools e2fsprogs util-linux
 }
 

@@ -6,6 +6,7 @@
 #include "keynux/layout.h"
 #include "keynux/input.h"
 #include "keynux/output.h"
+#include "keynux/power.h"
 #include "keynux/seat.h"
 #include "keynux/ui.h"
 #include "keynux/view.h"
@@ -427,6 +428,20 @@ static void handle_keyboard_key(struct wl_listener *listener, void *data) {
 	const xkb_keysym_t *syms = NULL;
 	int count = xkb_state_key_get_syms(wlr_keyboard->xkb_state, keycode, &syms);
 
+	/* 电源键由合成器统一处理，游戏模式与桌面模式都不得落入应用。 */
+	if (keycode == KEY_POWER) {
+		if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+			if (server->game_mode ||
+					server->config.power_key_action ==
+						KX_POWER_KEY_SUSPEND) {
+				kx_power_action(server, KX_POWER_SUSPEND);
+			} else {
+				kx_ui_power_toggle(server);
+			}
+		}
+		return;
+	}
+
 	/* 游戏直通：合成器不截留任何按键，全部交给当前游戏窗口 */
 	if (server->game_mode) {
 		wlr_seat_set_keyboard(server->seat, wlr_keyboard);
@@ -543,7 +558,7 @@ static void handle_new_input(struct wl_listener *listener, void *data) {
 		wlr_cursor_attach_input_device(server->cursor, device);
 		break;
 	case WLR_INPUT_DEVICE_SWITCH:
-		wlr_log(WLR_INFO, "检测到开关设备 %s", device->name);
+		kx_power_add_switch(server, device);
 		break;
 	default:
 		break;

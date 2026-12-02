@@ -13,11 +13,12 @@
 | 会话与启动器 | 已实现 | 环境注入、应用画像、systemd 单元 |
 | 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
+| 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 多机型支持 | 已实现 | 设备树、按键、摇杆有无、面板与指针参数集中到 `data/devices/*.conf`，运行时按机型加载 |
 | 系统更新 | 已实现 | 离线签名包校验、机型过滤、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
 | 打包与镜像脚本 | 已实现 | Keynux 包与 aarch64 镜像脚本，按机型选择设备树与 profile |
 | H700 内屏显示 | 待内核补丁合入 | 主线 DTS 缺少 DE33、TCON 与面板节点，见 `docs/04-build-and-flash.md` |
-| 界面验证 | 无头环境通过 | 640x480 与 1280x720 的首页、顶栏、启动器、游戏库、设置中心与窗口截图均已验证 |
+| 界面验证 | 无头环境通过 | 640x480 与 1280x720 的首页、顶栏、启动器、游戏库、设置中心与窗口截图均已验证；电源顶栏与电源菜单在 640x480 下单独验证 |
 
 ## 设计要点
 
@@ -30,19 +31,21 @@
 7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
 8. **机型描述**：`data/devices/*.conf` 保存设备树、面板、是否带摇杆、默认分辨率与指针参数；启动时先读设备树标识，再应用 profile，最后叠加系统与用户配置。
 9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型，用 pacman 单事务安装；旧包缓存与 `/etc/keynux` 备份支持回退。
+10. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
 
 ## 目录结构
 
 ```
 src/                合成器与 keynuxctl（C11 + wlroots 0.20）
-  core/             生命周期、焦点、输出、配置、截图
+  core/             生命周期、焦点、输出、配置、电源、截图
   input/            Wayland seat、手柄 evdev 后端与按键语义
   shell/            XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
-  ui/               LVGL 顶栏、首页、启动器、游戏库、设置中心、字体与 .desktop 扫描
+  ui/               LVGL 顶栏、首页、启动器、游戏库、设置中心、电源菜单、字体与 .desktop 扫描
   ipc/              Unix 套接字服务与 keynuxctl
 include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、systemd 单元
 data/network/       iwd、BlueZ 与 UHID 配置
+data/power/         logind 电源键策略与 polkit 规则
 data/devices/       机型描述：DTB、面板、摇杆、分辨率与指针参数
 data/update/        离线更新命令与 manifest 示例
 third_party/        LVGL 9.3 源码与 lv_conf.h
@@ -69,7 +72,7 @@ WAYLAND_DISPLAY=wayland-0 foot &
 ./build/keynuxctl screenshot /tmp/keynux.ppm   # 导出当前画面
 ```
 
-`keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md`。
+`keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`power.open`、`power.close`、`power.suspend`、`power.reboot`、`power.off`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md` 与 `docs/14-power.md`。
 
 ## 测试
 
@@ -77,7 +80,7 @@ WAYLAND_DISPLAY=wayland-0 foot &
 # 编译无警告
 meson setup build --buildtype=debug -Dwerror=true && ninja -C build
 
-# 无头冒烟：32 项断言覆盖窗口、标签、机型、启动器、设置中心、屏幕键盘、缩放、截屏与退出
+# 无头冒烟：44 项断言覆盖窗口、标签、机型、启动器、设置中心、电源、屏幕键盘、缩放、截屏与退出
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 
 # 机型描述与更新清单测试
@@ -101,6 +104,8 @@ sh tests/update-check.sh
 | L1 + B | 标签模式 / 独占模式切换 |
 | L1 + Start | 屏幕键盘开关 |
 | L1 + Menu | 结束会话 |
+| 电源键 | 桌面打开电源菜单；游戏模式直接休眠 |
+| 合盖（SP） | 延时休眠，开盖取消未执行的延时 |
 | 单选 Select | 2.5 秒指针模式（无摇杆机型用十字键移动、A 点击） |
 | R3 | 指针模式锁定开关 |
 | 实体键盘方向键 | 启动器焦点移动 |
@@ -130,6 +135,7 @@ sh tests/update-check.sh
 | `docs/11-game-library.md` | ROM 扫描、核心映射、RetroArch 启动与游戏库验收 |
 | `docs/12-multi-device.md` | 机型描述字段、识别顺序、构建与新增机型 |
 | `docs/13-system-update.md` | 离线签名包、校验、安装、备份与回退 |
+| `docs/14-power.md` | 电池与充电状态、顶栏电量、电源键、合盖休眠、低电量策略与 IPC |
 
 ## 已知边界
 

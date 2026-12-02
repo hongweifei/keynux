@@ -49,6 +49,11 @@ void kx_config_init(struct kx_config *config) {
 	config->pointer_max_speed = 900.0;
 	config->pointer_tap_hold_ms = 2500;
 	config->swap_xy = true;
+	config->power_key_action = KX_POWER_KEY_MENU;
+	config->lid_action = KX_LID_SUSPEND;
+	config->lid_suspend_delay_ms = 1200;
+	config->low_battery_percent = 10;
+	config->critical_battery_percent = 3;
 }
 
 static void parse_pair(struct kx_config *config, const char *key,
@@ -89,6 +94,18 @@ static void parse_pair(struct kx_config *config, const char *key,
 		config->pointer_max_speed = atof(value);
 	} else if (strcmp(key, "pointer_tap_hold_ms") == 0) {
 		config->pointer_tap_hold_ms = atoi(value);
+	} else if (strcmp(key, "power_key_action") == 0) {
+		config->power_key_action = strcmp(value, "suspend") == 0
+			? KX_POWER_KEY_SUSPEND : KX_POWER_KEY_MENU;
+	} else if (strcmp(key, "lid_action") == 0) {
+		config->lid_action = strcmp(value, "ignore") == 0
+			? KX_LID_IGNORE : KX_LID_SUSPEND;
+	} else if (strcmp(key, "lid_suspend_delay_ms") == 0) {
+		config->lid_suspend_delay_ms = atoi(value);
+	} else if (strcmp(key, "low_battery_percent") == 0) {
+		config->low_battery_percent = atoi(value);
+	} else if (strcmp(key, "critical_battery_percent") == 0) {
+		config->critical_battery_percent = atoi(value);
 	} else {
 		wlr_log(WLR_DEBUG, "配置项 %s 不在支持范围，采用默认值", key);
 	}
@@ -135,6 +152,24 @@ void kx_config_load(struct kx_config *config, const char *path) {
 	}
 	if (config->pointer_max_speed > 3000.0) {
 		config->pointer_max_speed = 3000.0;
+	}
+	if (config->lid_suspend_delay_ms < 200) {
+		config->lid_suspend_delay_ms = 200;
+	}
+	if (config->lid_suspend_delay_ms > 10000) {
+		config->lid_suspend_delay_ms = 10000;
+	}
+	if (config->low_battery_percent < 0) {
+		config->low_battery_percent = 0;
+	}
+	if (config->low_battery_percent > 50) {
+		config->low_battery_percent = 50;
+	}
+	if (config->critical_battery_percent < 0) {
+		config->critical_battery_percent = 0;
+	}
+	if (config->critical_battery_percent > config->low_battery_percent) {
+		config->critical_battery_percent = config->low_battery_percent;
 	}
 }
 
@@ -234,6 +269,17 @@ bool kx_config_save(const struct kx_config *config, const char *path) {
 	fprintf(file, "pointer_max_speed = %.1f\n", config->pointer_max_speed);
 	fprintf(file, "pointer_tap_hold_ms = %d\n", config->pointer_tap_hold_ms);
 	fprintf(file, "swap_xy = %s\n", config->swap_xy ? "true" : "false");
+	fprintf(file, "power_key_action = %s\n",
+		config->power_key_action == KX_POWER_KEY_SUSPEND
+			? "suspend" : "menu");
+	fprintf(file, "lid_action = %s\n",
+		config->lid_action == KX_LID_IGNORE ? "ignore" : "suspend");
+	fprintf(file, "lid_suspend_delay_ms = %d\n",
+		config->lid_suspend_delay_ms);
+	fprintf(file, "low_battery_percent = %d\n",
+		config->low_battery_percent);
+	fprintf(file, "critical_battery_percent = %d\n",
+		config->critical_battery_percent);
 
 	bool ok = fflush(file) == 0 && fsync(fileno(file)) == 0;
 	if (fclose(file) != 0) {

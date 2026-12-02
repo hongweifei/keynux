@@ -12,6 +12,7 @@
 | Select / Start / Menu | `BTN_SELECT` / `BTN_START` / `BTN_MODE` | Menu 位于机身侧面 |
 | 摇杆按下（H） | `BTN_THUMBL` / `BTN_THUMBR` | 与 `adc-joystick` 同一设备 |
 | 音量 | `KEY_VOLUMEUP` / `KEY_VOLUMEDOWN` | 独立 `gpio-keys-volume` 设备，带自动重复 |
+| 电源 | `KEY_POWER` | AXP717 电源键，按下后由会话处理 |
 | 合盖（SP） | `SW_LID` | 输入类型为 `EV_SW` |
 
 摇杆由 `adc-joystick` 提供，四轴经 `io-channel-mux` 分时采样：
@@ -149,3 +150,14 @@ wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+
 ```
 
 并在顶栏提示当前动作；按键由合成器消费，播放器音量与系统音量保持独立。
+
+## 电源键与合盖
+
+`KEY_POWER` 与 `SW_LID` 由会话处理，`data/power/10-keynux-logind.conf` 让 logind 忽略这两类事件，避免在合成器之前挂起系统。处理入口位于 `seat.c`：
+
+- 桌面下按电源键打开电源菜单，菜单内可选择休眠、重启或关机。
+- 游戏模式下按电源键直接休眠，不在游戏画面上叠加菜单。
+- `power_key_action = suspend` 时，桌面下也直接休眠。
+- 合盖后按 `lid_suspend_delay_ms` 延时休眠，开盖取消尚未执行的延时；`lid_action = ignore` 时只记录状态。
+
+电源菜单的导航使用方向键与 `A` 确认、`B` 关闭，重启与关机需要二次确认。电池状态、阈值和 IPC 命令见 `docs/14-power.md`。

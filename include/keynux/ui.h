@@ -56,6 +56,17 @@ struct kx_ui_settings_state {
 void kx_ui_get_settings_state(struct kx_server *server,
 	struct kx_ui_settings_state *state);
 
+/* 电源菜单：休眠、重启、关机；关闭后回到原界面。 */
+void kx_ui_power_show(struct kx_server *server, bool open);
+void kx_ui_power_toggle(struct kx_server *server);
+struct kx_ui_power_state {
+	bool open;
+	int focus;
+	int count;
+};
+void kx_ui_get_power_state(struct kx_server *server,
+	struct kx_ui_power_state *state);
+
 /* 返回 true 表示按键被界面消费，不再送给应用 */
 bool kx_ui_handle_button(struct kx_server *server, enum kx_btn button,
 	bool pressed);

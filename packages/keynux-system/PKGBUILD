@@ -1,12 +1,12 @@
 pkgname=keynux-system
 pkgver=0.4.0
 pkgrel=1
-pkgdesc="Keynux 机型描述、系统更新与网络基础配置"
+pkgdesc="Keynux 机型描述、系统更新、网络与电源基础配置"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
 depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd' 'pacman'
-  'openssl' 'curl')
+  'openssl' 'curl' 'polkit')
 source=()
 
 package() {
@@ -23,6 +23,10 @@ package() {
     "$pkgdir/etc/systemd/system/bluetooth.service.d/10-keynux-no-condition.conf"
   install -Dm644 "$KEYNUX_SRC/data/network/uhid.conf" \
     "$pkgdir/etc/modules-load.d/uhid.conf"
+  install -Dm644 "$KEYNUX_SRC/data/power/10-keynux-logind.conf" \
+    "$pkgdir/etc/systemd/logind.conf.d/10-keynux-logind.conf"
+  install -Dm644 "$KEYNUX_SRC/data/power/50-keynux-power.rules" \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-keynux-power.rules"
   install -Dm755 "$KEYNUX_SRC/data/update/keynux-update" \
     "$pkgdir/usr/bin/keynux-update"
   for profile in "$KEYNUX_SRC"/data/devices/*.conf; do

@@ -53,10 +53,15 @@ fi
 section "电源与温度"
 for dir in /sys/class/power_supply/*; do
   [ -d "$dir" ] || continue
-  printf '%s: type=%s capacity=%s power_now=%s\n' "$dir" \
+  printf '%s: type=%s status=%s capacity=%s online=%s\n' "$dir" \
     "$(cat "$dir/type" 2>/dev/null)" \
+    "$(cat "$dir/status" 2>/dev/null)" \
     "$(cat "$dir/capacity" 2>/dev/null)" \
-    "$(cat "$dir/power_now" 2>/dev/null)"
+    "$(cat "$dir/online" 2>/dev/null)"
+  printf '  energy_now=%s power_now=%s voltage_now=%s\n' \
+    "$(cat "$dir/energy_now" 2>/dev/null)" \
+    "$(cat "$dir/power_now" 2>/dev/null)" \
+    "$(cat "$dir/voltage_now" 2>/dev/null)"
 done
 for zone in /sys/class/thermal/thermal_zone*; do
   [ -d "$zone" ] || continue

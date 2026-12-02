@@ -28,6 +28,13 @@ mkdir -p "$HOME"
 LOG="$RUNTIME/wm.log"
 CONF="$RUNTIME/keynux.conf"
 SOCKET="$RUNTIME/keynux-wayland-0.sock"
+POWER="$RUNTIME/power_supply"
+mkdir -p "$POWER/BAT0" "$POWER/AC"
+printf 'Battery\n' > "$POWER/BAT0/type"
+printf '82\n' > "$POWER/BAT0/capacity"
+printf 'Discharging\n' > "$POWER/BAT0/status"
+printf 'Mains\n' > "$POWER/AC/type"
+printf '0\n' > "$POWER/AC/online"
 
 PASS=0
 FAIL=0
@@ -67,6 +74,12 @@ state_launcher() {
 state_settings() {
 	# 从 "settings":{...} 中取字段
 	ctl state | sed -n "s/.*\"settings\":{[^}]*\"$1\":\([^,}]*\).*/\1/p"
+}
+
+state_power() {
+	# 从 "power":{...} 中取字段
+	ctl state | sed -n "s/.*\"power\":{[^}]*\"$1\":\([^,}]*\).*/\1/p" |
+		tr -d '"'
 }
 
 state_layout() {
@@ -127,8 +140,9 @@ export KEYNUX_DEVICE=rg35xx-h
 if [ -d "$ROOT/data/devices" ]; then
 	export KEYNUX_DEVICE_DIR="$ROOT/data/devices"
 fi
-XDG_RUNTIME_DIR="$RUNTIME" WLR_RENDERER=pixman "$WM" -H -d -c "$CONF" \
-	>"$LOG" 2>&1 &
+XDG_RUNTIME_DIR="$RUNTIME" WLR_RENDERER=pixman \
+	KEYNUX_POWER_SYSFS="$POWER" KEYNUX_POWER_DRY_RUN=1 \
+	"$WM" -H -d -c "$CONF" >"$LOG" 2>&1 &
 WM_PID=$!
 
 wait_socket || { echo "--- 日志尾部"; tail -20 "$LOG"; exit 1; }
@@ -182,6 +196,28 @@ ctl ui.key b >/dev/null
 check "设置中心返回启动器" "$(state_settings open)" "false"
 check "设置中心返回后启动器可见" "$(state_launcher open)" "true"
 ctl launcher.toggle >/dev/null
+
+echo "== 电源"
+check "读取到电池" "$(state_power battery)" "true"
+check "电池容量为 82" "$(state_power capacity)" "82"
+check "电池处于放电" "$(state_power batteryState)" "discharging"
+check "电源菜单初始关闭" "$(state_power open)" "false"
+ctl power.open >/dev/null
+check "电源菜单已打开" "$(state_power open)" "true"
+ctl ui.key down >/dev/null
+check "电源菜单焦点下移" "$(state_power focus)" "1"
+ctl ui.key b >/dev/null
+check "电源菜单已关闭" "$(state_power open)" "false"
+ctl power.suspend >/dev/null
+check "休眠请求进入预览记录" "$(state_power lastAction)" "suspend"
+check "预览模式不结束合成器" "$(state_field views)" "2"
+printf '87\n' > "$POWER/BAT0/capacity"
+printf 'Charging\n' > "$POWER/BAT0/status"
+printf '1\n' > "$POWER/AC/online"
+ctl power.refresh >/dev/null
+check "刷新后容量为 87" "$(state_power capacity)" "87"
+check "刷新后进入充电" "$(state_power batteryState)" "charging"
+check "刷新后识别外接电源" "$(state_power acOnline)" "true"
 
 echo "== 屏幕键盘"
 if [ -n "$WVKBD" ]; then

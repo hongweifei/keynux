@@ -43,7 +43,7 @@ sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 ```
 
-覆盖 32 项：
+覆盖 44 项：
 
 | 分组 | 断言 |
 | --- | --- |
@@ -54,6 +54,7 @@ WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 | 标签 | `tab.next` 循环、`tab.activate` 精确切换 |
 | 启动器 | 打开与关闭后合成器存活、标签数不变、方向键移动焦点 |
 | 设置中心 | 打开成功；切换并恢复布局；调整指针死区并写入用户配置；B 返回启动器 |
+| 电源 | 伪造 `BAT0` 与 `AC`；读取容量与放电状态；电源菜单开关与焦点；休眠动作记录；刷新后容量、充电与外接电源更新 |
 | 屏幕键盘 | `kb.toggle` 后状态为真，`kb.hide` 后为假（无 wvkbd 时跳过这两项） |
 | 缩放 | `zoom.set fit` 返回 `fit` 或按渲染器能力回退到 `native` |
 | 截屏 | 文件路径含双引号时请求仍为合法 JSON 并写入截图 |
@@ -69,6 +70,8 @@ keynuxctl screenshot /tmp/keynux.ppm   # 640x480，PPM 无损
 ```
 
 截图走离屏渲染与共享内存路径，pixman 与 DRM 的 shm 缓冲均可使用；dmabuf 输出返回失败，属于当前实现的边界。
+
+电源分组不依赖真实电池：脚本在 `XDG_RUNTIME_DIR` 下生成 `power_supply/BAT0` 与 `power_supply/AC`，用 `KEYNUX_POWER_SYSFS` 指向该目录，并设置 `KEYNUX_POWER_DRY_RUN=1`，使 `loginctl` 动作只记录到 `lastAction`。刷新测试改写 `capacity`、`status` 与 `online`，再执行 `power.refresh` 断言顶栏与状态同步。
 
 扩展方式：新增 IPC 命令时在脚本尾部追加一段 `ctl <命令>` 加 `check`，保持“每条命令至少一个状态断言”的密度。
 
@@ -152,7 +155,20 @@ sudo DEVICE=rg35xx-h KEYNUX_SRC=$PWD ./image/build-image.sh
 evtest                      # 选择 gpio-keys-gamepad
 evtest /dev/input/eventN    # adc-joystick，拨动摇杆看 ABS_X/ABS_Y
 libinput debug-events       # 确认音量键与合盖开关被 libinput 接管
+keynuxctl state             # power 字段应给出电池、容量、充放电与外接电源
+sudo evtest                 # 选择电源键，确认 KEY_POWER 上报
 ```
+
+电源与合盖按以下顺序验证：
+
+| 检查 | 方法 | 通过标准 |
+| --- | --- | --- |
+| 电源键 | 桌面短按 | 打开电源菜单，方向键移动焦点，B 关闭 |
+| 二次确认 | 选中重启或关机后按 A，再按 A | 第一次进入确认态，第二次提交 `loginctl` |
+| 游戏模式 | 进入游戏后按电源键 | 直接休眠，不显示菜单 |
+| 合盖 | 合盖后等待 `lid_suspend_delay_ms` | 系统进入 suspend；开盖恢复原标签 |
+| 忽略合盖 | `lid_action=ignore` 后合盖 | 只更新 `lidClosed`，不挂起 |
+| 低电量 | 放电至阈值附近 | 顶栏变红并提示；接入电源后提示与关机计时取消 |
 
 逐键核对 `docs/02-input-and-keys.md` 的键码表：A=`BTN_EAST`、B=`BTN_SOUTH`、X=`BTN_NORTH`、Y=`BTN_WEST`，L1=`BTN_TL`、R1=`BTN_TR`，L2/R2=`BTN_TL2`/`BTN_TR2`，Select=`BTN_SELECT`、Start=`BTN_START`、Menu=`BTN_MODE`。键码不符时优先核对设备树，代码保持原状。
 

@@ -110,3 +110,28 @@ Keynux 操作指引
 
   更新前确认电量高于 20%，/var 至少有 512MiB 可用空间，
   并在 /var/cache/pacman/pkg 中保留当前版本包；条件不满足时命令会终止更新。
+
+九、电源管理
+  电源键：
+    桌面按电源键打开电源菜单，方向键选择，A 确认，B 关闭。
+    重启与关机需要再按一次 A 确认。
+    游戏模式下按电源键直接休眠。
+  合盖：
+    合盖后按 lid_suspend_delay_ms 延时休眠，开盖取消未执行的延时。
+    lid_action=ignore 时只记录合盖状态。
+  顶栏：
+    显示当前电量；充电或充满并接着电源时带 +，不高于 10% 显示红色。
+
+  命令：
+    keynuxctl power.open
+    keynuxctl power.close
+    keynuxctl power.toggle
+    keynuxctl power.suspend
+    keynuxctl power.reboot
+    keynuxctl power.off
+    keynuxctl power.refresh
+    keynuxctl state           # power 字段给出电池、容量、状态与菜单状态
+
+  配置：
+    /etc/keynux/keynux.conf 中的 power_key_action、lid_action、
+    lid_suspend_delay_ms、low_battery_percent 与 critical_battery_percent。

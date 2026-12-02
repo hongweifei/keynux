@@ -282,10 +282,13 @@ void kx_ui_overlay_build(struct kx_ui *ui) {
 	lv_group_set_wrap(ui->group, true);
 	ui->settings_group = lv_group_create();
 	lv_group_set_wrap(ui->settings_group, false);
+	ui->power_group = lv_group_create();
+	lv_group_set_wrap(ui->power_group, false);
 
 	build_home(ui);
 	build_launcher(ui);
 	kx_ui_settings_build(ui);
+	kx_ui_power_build(ui);
 	load_screen(ui->overlay_display, ui->overlay_root);
 }
 
@@ -309,13 +312,33 @@ void kx_ui_overlay_update(struct kx_ui *ui) {
 		ui->home_visible = false;
 		ui->launcher_open = false;
 		ui->settings_open = false;
+		ui->power_open = false;
 		lv_obj_add_flag(ui->home, LV_OBJ_FLAG_HIDDEN);
 		lv_obj_add_flag(ui->launcher, LV_OBJ_FLAG_HIDDEN);
 		if (ui->settings != NULL) {
 			lv_obj_add_flag(ui->settings, LV_OBJ_FLAG_HIDDEN);
 		}
+		if (ui->power != NULL) {
+			lv_obj_add_flag(ui->power, LV_OBJ_FLAG_HIDDEN);
+		}
 		kx_ui_surface_set_visible(ui->overlay_surface, false);
 		return;
+	}
+
+	if (ui->power_open) {
+		ui->home_visible = false;
+		lv_obj_add_flag(ui->home, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_add_flag(ui->launcher, LV_OBJ_FLAG_HIDDEN);
+		if (ui->settings != NULL) {
+			lv_obj_add_flag(ui->settings, LV_OBJ_FLAG_HIDDEN);
+		}
+		lv_obj_remove_flag(ui->power, LV_OBJ_FLAG_HIDDEN);
+		kx_ui_surface_set_visible(ui->overlay_surface, true);
+		kx_ui_power_update(ui);
+		return;
+	}
+	if (ui->power != NULL) {
+		lv_obj_add_flag(ui->power, LV_OBJ_FLAG_HIDDEN);
 	}
 
 	bool games_mode = ui->launcher_mode == KX_LAUNCHER_GAMES;

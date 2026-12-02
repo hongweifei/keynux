@@ -7,15 +7,16 @@ Keynux 采用按领域分层的单进程结构。仓库根即 Meson 项目根，
 ```
 src/
   main.c              命令行入口
-  core/               进程生命周期、焦点、输出、配置、机型、截图
+  core/               进程生命周期、焦点、输出、配置、机型、电源、截图
   input/              Wayland seat、手柄 evdev 后端与按键语义
   game/               ROM 扫描、扩展名到 libretro 核心的映射、启动命令
   shell/              XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
-  ui/                 LVGL 界面、主题、桌面项扫描、游戏库与设置中心
+  ui/                 LVGL 界面、主题、桌面项扫描、游戏库、设置中心与电源菜单
   ipc/                Unix 套接字服务与 keynuxctl
 include/keynux/       按领域拆分的公共接口
 data/session/         会话脚本、应用画像、systemd 单元
 data/network/         iwd、BlueZ、UHID 配置
+data/power/           logind 电源键策略与 polkit 规则
 data/devices/         机型描述
 data/update/          离线更新命令与 manifest 示例
 third_party/          LVGL 源码与 lv_conf.h
@@ -33,6 +34,7 @@ flowchart TD
     APP --> XDG[shell/xdg<br/>XDG 与 XWayland]
     APP --> LAYER[shell/layer<br/>layer-shell]
     APP --> OUT[core/output<br/>输出与帧]
+    APP --> POWER[core/power<br/>电池、电源键、休眠]
     APP --> DEVICE[core/device<br/>机型识别与默认值]
     APP --> IPC[ipc/ipc<br/>控制接口]
     APP --> UI[ui/ui<br/>LVGL]

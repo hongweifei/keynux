@@ -63,6 +63,7 @@ kx_sources = files(
   'src/core/output.c',
   'src/core/config.c',
   'src/core/device.c',
+  'src/core/power.c',
   'src/core/snapshot.c',
   'src/shell/view.c',
   'src/shell/xdg.c',
@@ -81,6 +82,7 @@ kx_sources = files(
   'src/ui/ui_apps.c',
   'src/ui/ui_bar.c',
   'src/ui/ui_overlay.c',
+  'src/ui/ui_power.c',
   'src/ui/ui_settings.c',
 )
 

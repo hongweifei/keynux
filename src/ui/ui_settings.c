@@ -320,6 +320,7 @@ void kx_ui_settings_show(struct kx_server *server, bool open) {
 	if (open) {
 		ui->settings_open = true;
 		ui->launcher_open = false;
+		ui->power_open = false;
 		ui->home_visible = false;
 		ui->pointer_down = false;
 		ui->settings_focus = 0;

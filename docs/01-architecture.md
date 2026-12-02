@@ -82,6 +82,7 @@ flowchart TB
 | `src/core/device.c` | 机型描述解析、设备树识别与默认配置应用 | `device.h`、`config.h` |
 | `src/core/focus.c` | 焦点切换、窗口命中测试、进程派生 | `wlr_seat`、`wlr_scene` |
 | `src/core/output.c` | 输出接入、场景输出、逐帧提交 | `wlr_scene_output` |
+| `src/core/power.c` | 电池与充电状态、电源键、合盖休眠、低电量策略与 logind 动作 | sysfs、`wlr_switch`、logind |
 | `src/input/seat.c` | 指针、键盘、输入设备与选区事件 | `wlr_seat`、`wlr_cursor` |
 | `src/input/pad.c` | 手柄设备发现、热插拔、事件解码与 `EVIOCGRAB` | evdev、inotify |
 | `src/input/input.c` | 指针积分、和弦语义、屏幕键盘 | `wlr_cursor` |
@@ -98,6 +99,7 @@ flowchart TB
 | `src/ui/ui_apps.c` | `.desktop` 扫描、字段码清理、排序与终端回退 | `dirent.h` |
 | `src/ui/ui_bar.c` | 顶栏品牌、窗口标签、状态提示、时钟 | LVGL Flex |
 | `src/ui/ui_overlay.c` | 首页、启动器、游戏库、设置页、焦点/翻页/启动 | LVGL Flex/Label |
+| `src/ui/ui_power.c` | 电源菜单、电池摘要、休眠/重启/关机确认 | LVGL Flex、`power.h` |
 | `src/ui/ui_settings.c` | 设置中心、行式参数调整、即时应用与用户配置保存 | LVGL Flex、`config`、`layout`、`view` |
 | `src/ipc/ipc.c` | 行式 JSON 控制接口 | `wl_event_loop` |
 | `src/ipc/ctl.c` | `keynuxctl` 命令行客户端 | Unix socket |

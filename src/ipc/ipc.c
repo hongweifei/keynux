@@ -8,6 +8,7 @@
 #include "keynux/input.h"
 #include "keynux/ipc.h"
 #include "keynux/output.h"
+#include "keynux/power.h"
 #include "keynux/view.h"
 #include "keynux/ui.h"
 
@@ -224,6 +225,10 @@ static char *build_state(struct kx_server *server) {
 	kx_ui_get_launcher_state(server, &launcher);
 	struct kx_ui_settings_state settings;
 	kx_ui_get_settings_state(server, &settings);
+	struct kx_ui_power_state power_ui;
+	kx_ui_get_power_state(server, &power_ui);
+	struct kx_power_status power;
+	kx_power_get_status(server->power, &power);
 
 	if (!json_appendf(&json,
 			"{\"ok\":true,\"views\":%d,\"layout\":\"%s\","
@@ -246,7 +251,13 @@ static char *build_state(struct kx_server *server) {
 				"\"page\":%d,\"focus\":%d,\"count\":%d,"
 				"\"total\":%d,\"pages\":%d},"
 				"\"settings\":{\"open\":%s,\"focus\":%d,"
-				"\"count\":%d},\"game\":{\"active\":%s,"
+				"\"count\":%d},"
+				"\"power\":{\"battery\":%s,\"capacity\":%d,"
+				"\"batteryState\":\"%s\",\"acOnline\":%s,"
+				"\"lidClosed\":%s,\"secondsLeft\":%d,"
+				"\"open\":%s,\"focus\":%d,\"count\":%d,"
+				"\"lastAction\":\"%s\"},"
+				"\"game\":{\"active\":%s,"
 				"\"title\":",
 				server->device.has_stick ? "true" : "false",
 				launcher.open ? "true" : "false",
@@ -255,6 +266,14 @@ static char *build_state(struct kx_server *server) {
 				launcher.pages,
 				settings.open ? "true" : "false", settings.focus,
 				settings.count,
+				power.battery_present ? "true" : "false",
+				power.capacity,
+				kx_power_battery_name(power.battery_state),
+				power.ac_online ? "true" : "false",
+				power.lid_closed ? "true" : "false",
+				power.seconds_left,
+				power_ui.open ? "true" : "false", power_ui.focus,
+				power_ui.count, kx_power_last_action(server->power),
 				server->game_mode ? "true" : "false") ||
 			!json_append_string(&json, server->game_view != NULL
 				? kx_view_title(server->game_view) : "") ||
@@ -369,6 +388,31 @@ char *kx_ipc_dispatch(struct kx_server *server, const char *request) {
 		kx_ui_settings_show(server, true);
 	} else if (strcmp(command, "settings.close") == 0) {
 		kx_ui_settings_show(server, false);
+	} else if (strcmp(command, "power.open") == 0) {
+		kx_ui_power_show(server, true);
+	} else if (strcmp(command, "power.close") == 0) {
+		kx_ui_power_show(server, false);
+	} else if (strcmp(command, "power.toggle") == 0) {
+		kx_ui_power_toggle(server);
+	} else if (strcmp(command, "power.suspend") == 0) {
+		if (!kx_power_action(server, KX_POWER_SUSPEND)) {
+			response = strdup("{\"ok\":false,\"error\":\"电源模块不可用\"}");
+			return response;
+		}
+	} else if (strcmp(command, "power.reboot") == 0) {
+		if (!kx_power_action(server, KX_POWER_REBOOT)) {
+			response = strdup("{\"ok\":false,\"error\":\"电源模块不可用\"}");
+			return response;
+		}
+	} else if (strcmp(command, "power.off") == 0) {
+		if (!kx_power_action(server, KX_POWER_OFF)) {
+			response = strdup("{\"ok\":false,\"error\":\"电源模块不可用\"}");
+			return response;
+		}
+	} else if (strcmp(command, "power.refresh") == 0) {
+		kx_power_poll(server->power);
+	} else if (strcmp(command, "power.status") == 0) {
+		return build_state(server);
 	} else if (strcmp(command, "ui.key") == 0) {
 		char name[32] = "";
 		enum kx_btn button;
