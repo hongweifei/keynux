@@ -1,0 +1,33 @@
+pkgname=keynux-session
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux 会话脚本、配置与应用画像"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('keynux-wm' 'foot' 'wvkbd' 'less')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/session/keynux-session" \
+    "$pkgdir/usr/bin/keynux-session"
+  install -Dm755 "$KEYNUX_SRC/data/session/keynux-launch" \
+    "$pkgdir/usr/bin/keynux-launch"
+  install -Dm755 "$KEYNUX_SRC/data/session/keynux-prepare-dev" \
+    "$pkgdir/usr/bin/keynux-prepare-dev"
+  install -Dm755 "$KEYNUX_SRC/data/session/keynux-guide" \
+    "$pkgdir/usr/bin/keynux-guide"
+  install -Dm644 "$KEYNUX_SRC/data/session/guide.txt" \
+    "$pkgdir/usr/share/keynux/guide.txt"
+  install -Dm644 "$KEYNUX_SRC/data/session/keynux-guide.desktop" \
+    "$pkgdir/usr/share/applications/keynux-guide.desktop"
+  install -Dm644 "$KEYNUX_SRC/data/session/keynux.conf" \
+    "$pkgdir/etc/keynux/keynux.conf"
+  for profile in "$KEYNUX_SRC"/data/session/profiles/*.conf; do
+    install -Dm644 "$profile" \
+      "$pkgdir/etc/keynux/profiles/$(basename "$profile")"
+  done
+  install -Dm644 "$KEYNUX_SRC/data/session/keynux.service" \
+    "$pkgdir/usr/lib/systemd/system/keynux.service"
+}

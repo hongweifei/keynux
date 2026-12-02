@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=操作指引
+Name[zh_CN]=操作指引
+Comment=游戏模式、按键与常用命令
+Comment[zh_CN]=游戏模式、按键与常用命令
+Exec=keynux-guide
+Terminal=true
+Categories=System;

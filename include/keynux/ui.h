@@ -1,0 +1,64 @@
+/* Keynux 桌面界面：所有可见 UI 由 LVGL 统一渲染 */
+#pragma once
+
+#include <stdbool.h>
+
+struct kx_server;
+struct kx_output;
+struct kx_ui;
+
+#include "keynux/input.h"
+
+void kx_ui_init(const char *font_path);
+struct kx_ui *kx_ui_create(struct kx_server *server, struct kx_output *output);
+void kx_ui_destroy(struct kx_ui *ui);
+
+/* 窗口、标签或输出尺寸变化后调用 */
+void kx_ui_update(struct kx_ui *ui);
+void kx_ui_update_all(struct kx_server *server);
+/* 让 LVGL 跑一次定时器并提交脏表面；截图前也会调用 */
+void kx_ui_tick(struct kx_server *server);
+void kx_ui_flush(struct kx_server *server);
+
+/* 顶栏状态文案，2 秒后恢复 */
+void kx_ui_toast(struct kx_server *server, const char *text);
+
+/* 游戏直通：隐藏顶栏、首页与启动器，让窗口独占输出 */
+void kx_ui_set_game_mode(struct kx_ui *ui, bool enabled);
+
+/* 启动器属于当前聚焦输出 */
+bool kx_ui_launcher_is_open(struct kx_server *server);
+void kx_ui_launcher_toggle(struct kx_server *server);
+/* games=true 打开游戏库，false 打开应用列表；已打开时直接切换。 */
+void kx_ui_launcher_show(struct kx_server *server, bool games);
+void kx_ui_launcher_reload(struct kx_server *server);
+
+/* 启动器状态，供 keynuxctl state 与自动测试读取 */
+struct kx_ui_launcher_state {
+	bool open;
+	int page;
+	int focus;
+	int count;
+	int total;
+	int pages;
+	bool games;
+};
+void kx_ui_get_launcher_state(struct kx_server *server,
+	struct kx_ui_launcher_state *state);
+
+/* 设置中心属于当前聚焦输出，关闭后返回启动器。 */
+void kx_ui_settings_show(struct kx_server *server, bool open);
+struct kx_ui_settings_state {
+	bool open;
+	int focus;
+	int count;
+};
+void kx_ui_get_settings_state(struct kx_server *server,
+	struct kx_ui_settings_state *state);
+
+/* 返回 true 表示按键被界面消费，不再送给应用 */
+bool kx_ui_handle_button(struct kx_server *server, enum kx_btn button,
+	bool pressed);
+/* 鼠标落在界面覆盖层时由 server 先交给界面；返回 true 表示消费 */
+bool kx_ui_pointer_button(struct kx_server *server, bool pressed);
+bool kx_ui_pointer_contains(struct kx_server *server, double x, double y);

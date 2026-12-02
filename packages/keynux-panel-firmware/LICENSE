@@ -1,0 +1,17 @@
+# 面板固件来源与许可
+
+`panels/*.panel` 取自 ROCKNIX 仓库：
+
+    projects/ROCKNIX/packages/linux-firmware/kernel-firmware/extra-firmware/panels/
+
+对应上游提交 `e1ccfe503e722df800d8d5cc47280d4f9916739b`（2026-11-28）。
+
+这些文件是 `panel-mipi` 通用驱动的面板配置数据：文件头 `PANEL-FIRMWARE`，版本 1，
+内容含时序与 MIPI 初始化序列。数据由面板厂商资料整理，ROCKNIX 未对其单独标注许可，
+Keynux 也未取得独立再分发授权。
+
+仓库内的 Keynux 代码为 MIT；本目录的 `.panel` 文件不属于 MIT 授权范围。
+构建本地镜像用于真机验证可以直接使用；对外分发二进制镜像前，需要向数据来源方确认许可，
+或替换为自行整理的面板初始化数据。
+
+`panel-mipi` 驱动本身来自 Linux 内核补丁 `0110`，按 GPL-2.0 授权。

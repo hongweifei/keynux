@@ -1,0 +1,15 @@
+U-Boot is licensed under the GNU General Public License version 2 or later.
+The full text is at https://www.gnu.org/licenses/gpl-2.0.txt and in the
+U-Boot source tree at Licenses/gpl-2.0.txt.
+
+ARM Trusted Firmware is licensed under the BSD 3-Clause License.
+The full text is at https://opensource.org/license/bsd-3-clause and in the
+ATF source tree at docs/license.rst.
+
+The defconfig files and patches in this directory are taken from the ROCKNIX
+project and remain under GPL-2.0. Their upstream source is
+https://github.com/ROCKNIX/distribution, under
+projects/ROCKNIX/devices/H700/packages/u-boot-DDR4 and u-boot-DDR3.
+
+The binaries in dist/ are built from the above sources. Redistributing them
+requires the corresponding source and license texts.

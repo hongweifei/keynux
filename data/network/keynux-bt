@@ -1,0 +1,119 @@
+#!/bin/sh
+# Keynux 蓝牙控制：BlueZ 前端，覆盖状态、扫描、配网与重连。
+set -eu
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+TIMEOUT="${KEYNUX_BT_TIMEOUT:-30}"
+
+die() {
+	printf '错误: %s\n' "$*" >&2
+	exit 1
+}
+
+require_bluez() {
+	command -v bluetoothctl >/dev/null 2>&1 || die "bluez-utils 未安装"
+	systemctl is-active --quiet bluetooth || die "蓝牙服务未运行：systemctl start bluetooth"
+}
+
+controller() {
+	bluetoothctl list 2>/dev/null | sed -n 's/^Controller \([0-9A-F:]*\).*/\1/p' | head -1
+}
+
+status() {
+	require_bluez
+	mac=$(controller)
+	[ -n "$mac" ] || die "未检测到蓝牙控制器"
+	bluetoothctl show "$mac" | sed -n '/Controller/,$p'
+	printf '\n已连接设备:\n'
+	bluetoothctl devices Connected | sed 's/^Device /  /'
+}
+
+short_status() {
+	if ! systemctl is-active --quiet bluetooth; then
+		printf '蓝牙服务已停止'
+		return
+	fi
+	count=$(bluetoothctl devices Connected 2>/dev/null | wc -l | tr -d ' ')
+	if [ "$count" -gt 0 ]; then
+		printf 'BT %s' "$count"
+	else
+		printf 'BT'
+	fi
+}
+
+scan() {
+	require_bluez
+	seconds=${1:-10}
+	printf '扫描将持续 %s 秒...\n' "$seconds"
+	timeout "$seconds" bluetoothctl scan on 2>/dev/null || true
+	bluetoothctl devices
+}
+
+pair() {
+	[ $# -ge 1 ] || die "用法: keynux-bt pair <MAC>"
+	require_bluez
+	mac=$1
+	printf 'agent NoInputNoOutput\ndefault-agent\npair %s\ntrust %s\nconnect %s\nquit\n' \
+		"$mac" "$mac" "$mac" |
+		timeout "$TIMEOUT" bluetoothctl
+}
+
+connect_device() {
+	[ $# -ge 1 ] || die "用法: keynux-bt connect <MAC>"
+	require_bluez
+	mac=$1
+	bluetoothctl trust "$mac" >/dev/null 2>&1 || true
+	timeout "$TIMEOUT" bluetoothctl connect "$mac"
+}
+
+disconnect_device() {
+	[ $# -ge 1 ] || die "用法: keynux-bt disconnect <MAC>"
+	require_bluez
+	bluetoothctl disconnect "$1"
+}
+
+remove_device() {
+	[ $# -ge 1 ] || die "用法: keynux-bt remove <MAC>"
+	require_bluez
+	bluetoothctl remove "$1"
+}
+
+list_devices() {
+	require_bluez
+	bluetoothctl devices
+}
+
+usage() {
+	cat <<'USAGE'
+用法: keynux-bt <命令>
+
+命令:
+  status              显示控制器与已连接设备
+  status --short      单行状态，供顶栏使用
+  scan [秒]           扫描附近的蓝牙设备
+  pair <MAC>          配对、信任并连接设备
+  connect <MAC>       连接已配对设备
+  disconnect <MAC>    断开设备
+  remove <MAC>        删除配对记录
+  list                列出已配对设备
+USAGE
+}
+
+[ $# -ge 1 ] || { usage; exit 2; }
+command=$1
+shift
+case "$command" in
+	status)
+		[ "${1-}" = "--short" ] && short_status || status
+		;;
+	scan) scan "${1:-10}" ;;
+	pair) pair "$@" ;;
+	connect) connect_device "$@" ;;
+	disconnect) disconnect_device "$@" ;;
+	remove) remove_device "$@" ;;
+	list) list_devices ;;
+	help|-h|--help) usage ;;
+	*) usage; exit 2 ;;
+esac

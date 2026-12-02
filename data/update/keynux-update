@@ -1,0 +1,517 @@
+#!/bin/sh
+# Keynux 系统更新：校验离线包清单、安装、保留 /etc/keynux 并支持回退。
+set -eu
+
+PROGRAM=${0##*/}
+STATE_DIR=${KEYNUX_UPDATE_STATE:-/var/lib/keynux/updates}
+VERSION_FILE=${KEYNUX_VERSION_FILE:-/usr/share/keynux/version}
+DEVICE_DIR=${KEYNUX_DEVICE_DIR:-/etc/keynux/devices}
+FALLBACK_DEVICE_DIR=/usr/share/keynux/devices
+PUBLIC_KEY=${KEYNUX_UPDATE_KEY:-/etc/keynux/update-key.pub}
+WORK_ROOT=${TMPDIR:-/tmp}
+
+say() { printf '%s\n' "$*"; }
+warn() { printf '警告：%s\n' "$*" >&2; }
+die() { printf '错误：%s\n' "$*" >&2; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "此操作需要 root 权限"; }
+
+cleanup() {
+	if [ -n "${TEMP_DIR:-}" ] && [ -d "$TEMP_DIR" ]; then
+		rm -rf "$TEMP_DIR"
+	fi
+}
+trap cleanup EXIT HUP INT TERM
+
+trim() {
+	printf '%s' "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
+}
+
+profile_value() {
+	[ -f "$1" ] || return 1
+	awk -v key="$2" '
+		/^[ \t]*#/ { next }
+		{
+			split($0, pair, "=")
+			name = pair[1]
+			gsub(/^[ \t]+|[ \t]+$/, "", name)
+			if (name != key) { next }
+			value = substr($0, index($0, "=") + 1)
+			gsub(/^[ \t]+|[ \t]+$/, "", value)
+			print value
+			exit
+		}
+	' "$1"
+}
+
+current_device() {
+	if [ -n "${KEYNUX_DEVICE:-}" ]; then
+		printf '%s\n' "$KEYNUX_DEVICE"
+		return
+	fi
+	if [ -r /etc/keynux/device ]; then
+		fallback_device=$(tr -d '\r\n' < /etc/keynux/device |
+			sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+	else
+		fallback_device=""
+	fi
+	identity=""
+	for file in /proc/device-tree/keynux-dt-id /proc/device-tree/model \
+			/proc/device-tree/compatible; do
+		[ -r "$file" ] || continue
+		value=$(tr '\0' ' ' < "$file")
+		identity="$identity $value"
+	done
+	identity=$(printf '%s' "$identity" | tr 'A-Z' 'a-z')
+	if [ -n "$identity" ]; then
+		for directory in "$DEVICE_DIR" "$FALLBACK_DEVICE_DIR"; do
+			[ -d "$directory" ] || continue
+			for profile in "$directory"/*.conf; do
+				[ -f "$profile" ] || continue
+				match=$(profile_value "$profile" match 2>/dev/null || true)
+				for token in $(printf '%s' "$match" | tr '|,' '  '); do
+					token=$(printf '%s' "$token" | tr 'A-Z' 'a-z')
+					case "$token" in
+						'') continue ;;
+					esac
+					case "$identity" in
+						*"$token"*)
+							profile_value "$profile" id
+							return
+							;;
+					esac
+				done
+			done
+		done
+	fi
+	if [ -n "$fallback_device" ]; then
+		printf '%s\n' "$fallback_device"
+		return
+	fi
+	printf 'generic\n'
+}
+
+current_version() {
+	if [ -r "$VERSION_FILE" ]; then
+		awk 'NR == 1 {
+			value = $0
+			sub(/^keynux[ -]/, "", value)
+			gsub(/[ \t\r\n]/, "", value)
+			print value
+		}' "$VERSION_FILE"
+		return
+	fi
+	if command -v pacman >/dev/null 2>&1; then
+		pacman -Q keynux-meta 2>/dev/null | awk '{ print $2 }'
+	fi
+}
+
+resolve_bundle() {
+	source_path=$1
+	[ -n "$source_path" ] || die "请提供更新包路径或 URL"
+	TEMP_DIR=$(mktemp -d "$WORK_ROOT/keynux-update.XXXXXX")
+	case "$source_path" in
+		http://*|https://*)
+			command -v curl >/dev/null 2>&1 || die "下载更新包需要安装 curl"
+			archive=$TEMP_DIR/bundle
+			curl -L --fail --output "$archive" "$source_path" ||
+				die "更新包下载失败：$source_path"
+			extract_bundle "$archive"
+			;;
+		*.tar.zst|*.tar.gz|*.tgz)
+			[ -f "$source_path" ] || die "更新包路径不存在：$source_path"
+			extract_bundle "$source_path"
+			;;
+		*)
+			[ -d "$source_path" ] || die "更新包应为目录或压缩包：$source_path"
+			find_bundle_root "$source_path"
+			;;
+	esac
+}
+
+extract_bundle() {
+	archive=$1
+	extract_dir=$TEMP_DIR/extracted
+	mkdir -p "$extract_dir"
+	tar -xf "$archive" -C "$extract_dir" || die "更新包解压失败"
+	find_bundle_root "$extract_dir"
+}
+
+find_bundle_root() {
+	root=$1
+	if [ -f "$root/manifest" ]; then
+		BUNDLE_DIR=$root
+		return
+	fi
+	manifest=$(find "$root" -mindepth 2 -maxdepth 3 -type f -name manifest | head -1)
+	[ -n "$manifest" ] || die "更新包中缺少 manifest 文件"
+	BUNDLE_DIR=${manifest%/manifest}
+}
+
+parse_manifest() {
+	manifest=$BUNDLE_DIR/manifest
+	[ -r "$manifest" ] || die "读取 $manifest 失败"
+	FORMAT=""
+	VERSION=""
+	CHANNEL=""
+	DEVICES=""
+	PACKAGES_LIST=$TEMP_DIR/packages.list
+	: > "$PACKAGES_LIST"
+	while IFS= read -r raw || [ -n "$raw" ]; do
+		line=$(trim "$raw")
+		case "$line" in
+			''|'#'*) continue ;;
+		esac
+		case "$line" in
+			*=*) ;;
+			*) die "清单行缺少等号分隔符：$line" ;;
+		esac
+		key=$(trim "${line%%=*}")
+		value=$(trim "${line#*=}")
+		case "$key" in
+			format) FORMAT=$value ;;
+			version) VERSION=$value ;;
+			channel) CHANNEL=$value ;;
+			devices) DEVICES=$value ;;
+			package)
+				set -- $value
+				[ "$#" -eq 5 ] ||
+					die "package 行应包含五个字段：名称 版本 架构 文件名 SHA-256"
+				name=$1
+				pkg_version=$2
+				arch=$3
+				file=$4
+				checksum=$5
+				case "$file" in
+					*/*|*..*) die "包文件名应为纯文件名：$file" ;;
+					*.pkg.tar.zst) ;;
+					*) die "包文件格式应为 .pkg.tar.zst：$file" ;;
+				esac
+				case "$checksum" in
+					*[!0-9a-fA-F]*|'') die "SHA-256 格式应为 64 位十六进制：$file" ;;
+				esac
+				[ "${#checksum}" -eq 64 ] ||
+					die "SHA-256 长度应为 64 个字符：$file"
+				if grep -q "^$name|" "$PACKAGES_LIST"; then
+					die "清单中包名重复：$name"
+				fi
+				printf '%s|%s|%s|%s|%s\n' "$name" "$pkg_version" \
+					"$arch" "$file" "$checksum" >> "$PACKAGES_LIST"
+				;;
+			*)
+				warn "跳过未知清单字段：$key"
+				;;
+		esac
+	done < "$manifest"
+	[ "$FORMAT" = "1" ] || die "清单格式不受支持：${FORMAT:-空}"
+	[ -n "$VERSION" ] || die "清单中缺少 version"
+	[ -s "$PACKAGES_LIST" ] || die "清单中缺少 package 行"
+}
+
+verify_bundle() {
+	manifest=$BUNDLE_DIR/manifest
+	if [ -f "$BUNDLE_DIR/manifest.sig" ]; then
+		command -v openssl >/dev/null 2>&1 ||
+			die "验证签名需要安装 openssl"
+		[ -r "$PUBLIC_KEY" ] ||
+			die "公钥文件缺失：$PUBLIC_KEY"
+		openssl dgst -sha256 -verify "$PUBLIC_KEY" \
+			-signature "$BUNDLE_DIR/manifest.sig" "$manifest" >/dev/null ||
+			die "manifest 签名校验失败"
+	elif [ "${ALLOW_UNSIGNED:-0}" != "1" ]; then
+		die "更新包缺少 manifest.sig；开发包可使用 --allow-unsigned"
+	fi
+
+	device=$(current_device)
+	if [ -n "$DEVICES" ]; then
+		found=0
+		for item in $DEVICES; do
+			if [ "$item" = "$device" ]; then
+				found=1
+				break
+			fi
+		done
+		[ "$found" -eq 1 ] ||
+			die "更新包与当前机型不匹配：$device（支持：$DEVICES）"
+	fi
+
+	while IFS='|' read -r name pkg_version arch file checksum; do
+		path=$BUNDLE_DIR/packages/$file
+		[ -f "$path" ] || die "包文件缺失：$file"
+		actual=$(sha256sum "$path" | awk '{ print $1 }')
+		[ "$actual" = "$checksum" ] ||
+			die "包完整性校验失败：$file"
+	done < "$PACKAGES_LIST"
+}
+
+show_plan() {
+	say "机型：$(current_device)"
+	say "当前版本：$(current_version 2>/dev/null || true)"
+	say "更新版本：$VERSION"
+	if [ -n "$CHANNEL" ]; then
+		say "通道：$CHANNEL"
+	fi
+	say "包："
+	while IFS='|' read -r name pkg_version arch file checksum; do
+		say "  $name $pkg_version ($arch)"
+	done < "$PACKAGES_LIST"
+}
+
+cmd_check() {
+	source_path=$1
+	resolve_bundle "$source_path"
+	parse_manifest
+	verify_bundle
+	show_plan
+	installed=$(current_version 2>/dev/null || true)
+	if [ "$installed" = "$VERSION" ]; then
+		say "状态：当前已安装该版本"
+	else
+		say "状态：可以更新"
+	fi
+}
+
+check_free_space() {
+	available=$(df -Pk /var 2>/dev/null | awk 'NR == 2 { print $4 }')
+	[ -n "$available" ] || available=$(df -Pk / | awk 'NR == 2 { print $4 }')
+	[ "${available:-0}" -ge 524288 ] ||
+		die "可用空间低于 512MiB，请先释放空间再更新"
+}
+
+check_battery() {
+	for battery in /sys/class/power_supply/BAT*; do
+		[ -r "$battery/capacity" ] || continue
+		capacity=$(cat "$battery/capacity")
+		status=$(cat "$battery/status" 2>/dev/null || true)
+		if [ "$status" = "Discharging" ] && [ "$capacity" -lt 20 ]; then
+			die "电量低于 20%，请接电源后再更新"
+		fi
+	done
+}
+
+confirm_apply() {
+	if [ "${ASSUME_YES:-0}" = "1" ]; then
+		return
+	fi
+	if [ -t 0 ]; then
+		printf '安装 %s 并更新系统？[y/N] ' "$VERSION"
+		read answer
+		case "$answer" in
+			y|Y|yes|YES) ;;
+			*) die "已取消" ;;
+		esac
+	else
+		die "非交互环境请使用 --yes"
+	fi
+}
+
+record_previous_packages() {
+	: > "$STAGE/previous.list"
+	while IFS='|' read -r name pkg_version arch file checksum; do
+		installed=$(pacman -Q "$name" 2>/dev/null || true)
+		if [ -z "$installed" ]; then
+			printf '0|%s||\n' "$name" >> "$STAGE/previous.list"
+			continue
+		fi
+		old_version=${installed#* }
+		cached=$(find /var/cache/pacman/pkg -maxdepth 1 -type f \
+			-name "${name}-${old_version}-*.pkg.tar.*" 2>/dev/null | head -1)
+		[ -n "$cached" ] ||
+			die "旧版本 $name-$old_version 不在 pacman 缓存，回退条件不满足"
+		printf '1|%s|%s|%s\n' "$name" "$old_version" "$cached" \
+			>> "$STAGE/previous.list"
+	done < "$PACKAGES_LIST"
+}
+
+install_packages() {
+	list=$1
+	root=$2
+	set -- pacman -U --noconfirm
+	while IFS='|' read -r name pkg_version arch file checksum; do
+		set -- "$@" "$root/$file"
+	done < "$list"
+	"$@"
+}
+
+restore_previous() {
+	[ -f "$STAGE/previous.list" ] || return 0
+	set -- pacman -U --noconfirm
+	remove_names=""
+	while IFS='|' read -r was_installed name old_version cached; do
+		if [ "$was_installed" = "0" ]; then
+			if pacman -Q "$name" >/dev/null 2>&1; then
+				remove_names="$remove_names $name"
+			fi
+			continue
+		fi
+		[ -f "$cached" ] || return 1
+		set -- "$@" "$cached"
+	done < "$STAGE/previous.list"
+	if [ -n "$remove_names" ]; then
+		# shellcheck disable=SC2086
+		pacman -Rns --noconfirm $remove_names || return 1
+	fi
+	if [ "$#" -gt 3 ]; then
+		"$@" || return 1
+	fi
+	if [ -f "$STAGE/etc-keynux.tar" ]; then
+		tar -C /etc -xf "$STAGE/etc-keynux.tar" || return 1
+	fi
+}
+
+cmd_apply() {
+	source_path=$1
+	resolve_bundle "$source_path"
+	parse_manifest
+	verify_bundle
+	show_plan
+
+	if [ "${DRY_RUN:-0}" = "1" ]; then
+		say "状态：仅执行检查"
+		return
+	fi
+	need_root
+	check_free_space
+	check_battery
+	command -v pacman >/dev/null 2>&1 || die "系统更新需要安装 pacman"
+	confirm_apply
+
+	mkdir -p "$STATE_DIR"
+	stamp=$(date +%Y%m%d-%H%M%S)
+	STAGE=$STATE_DIR/${VERSION}-$stamp
+	mkdir -p "$STAGE"
+	cp "$BUNDLE_DIR/manifest" "$STAGE/manifest"
+	if [ -f "$BUNDLE_DIR/manifest.sig" ]; then
+		cp "$BUNDLE_DIR/manifest.sig" "$STAGE/manifest.sig"
+	fi
+	cp -a "$BUNDLE_DIR/packages" "$STAGE/packages"
+	cp "$PACKAGES_LIST" "$STAGE/packages.list"
+	record_previous_packages
+	if [ -d /etc/keynux ]; then
+		tar -C /etc -cf "$STAGE/etc-keynux.tar" keynux
+	fi
+	if [ -f "$STATE_DIR/current" ]; then
+		cp "$STATE_DIR/current" "$STAGE/previous-state"
+	fi
+
+	say "安装 $VERSION"
+	if ! install_packages "$STAGE/packages.list" "$STAGE/packages"; then
+		warn "安装未完成，正在恢复旧版本"
+		restore_previous || warn "自动回退未完成，请检查 pacman 缓存与 $STAGE"
+		exit 1
+	fi
+	{
+		printf 'version=%s\n' "$VERSION"
+		printf 'channel=%s\n' "$CHANNEL"
+		printf 'device=%s\n' "$(current_device)"
+		printf 'bundle=%s\n' "$STAGE"
+		printf 'installed=%s\n' "$(date -Iseconds)"
+	} > "$STATE_DIR/current.new"
+	mv "$STATE_DIR/current.new" "$STATE_DIR/current"
+	say "更新完成：$VERSION"
+	say "重启后进入新版本；回退使用 $PROGRAM rollback"
+}
+
+cmd_rollback() {
+	need_root
+	[ -r "$STATE_DIR/current" ] || die "当前没有可回退的更新记录"
+	. "$STATE_DIR/current"
+	[ -n "${bundle:-}" ] && [ -d "$bundle" ] ||
+		die "回退包目录缺失：${bundle:-空}"
+	[ -f "$bundle/previous.list" ] || die "旧版本记录缺失"
+	STAGE=$bundle
+	if ! restore_previous; then
+		die "回退未完成，请检查 pacman 缓存"
+	fi
+	if [ -f "$STAGE/previous-state" ]; then
+		cp "$STAGE/previous-state" "$STATE_DIR/current"
+	else
+		rm -f "$STATE_DIR/current"
+	fi
+	say "已回退到上一版本"
+}
+
+cmd_status() {
+	device=$(current_device)
+	installed=$(current_version 2>/dev/null || true)
+	say "机型：$device"
+	say "版本：${installed:-未知}"
+	if [ -r "$STATE_DIR/current" ]; then
+		. "$STATE_DIR/current"
+		say "最近更新：${version:-未知}"
+		if [ -n "${bundle:-}" ] && [ -d "$bundle" ]; then
+			say "回退目录：$bundle"
+		else
+			say "回退目录：已丢失"
+		fi
+	else
+		say "最近更新：无"
+	fi
+	if command -v pacman >/dev/null 2>&1; then
+		pacman -Q keynux-wm keynux-session keynux-system keynux-meta 2>/dev/null ||
+			true
+	fi
+	available=$(df -Pk /var 2>/dev/null | awk 'NR == 2 { print $4 }')
+	if [ -n "$available" ]; then
+		say "可用空间：$((available / 1024)) MiB"
+	fi
+}
+
+usage() {
+	cat <<'EOF'
+用法：
+  keynux-update check [--allow-unsigned] <目录|压缩包|URL>
+  keynux-update apply [--dry-run] [--yes] [--allow-unsigned] <目录|压缩包|URL>
+  keynux-update rollback
+  keynux-update status
+
+更新包结构：
+  manifest
+  manifest.sig            可选，manifest 的 OpenSSL SHA-256 签名
+  packages/*.pkg.tar.zst
+
+manifest 每行一个字段：
+  format = 1
+  version = 0.4.0
+  channel = stable
+  devices = rg35xx-h rg35xx-plus
+  package = keynux-wm 0.4.0-1 aarch64 keynux-wm-0.4.0-1-aarch64.pkg.tar.zst <sha256>
+EOF
+}
+
+COMMAND=${1:-help}
+if [ "$#" -gt 0 ]; then
+	shift
+fi
+ALLOW_UNSIGNED=0
+DRY_RUN=0
+ASSUME_YES=0
+SOURCE=""
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		--allow-unsigned) ALLOW_UNSIGNED=1 ;;
+		--dry-run) DRY_RUN=1 ;;
+		--yes|-y) ASSUME_YES=1 ;;
+		--help|-h) usage; exit 0 ;;
+		-*) die "未识别的选项：$1" ;;
+		*)
+			[ -z "$SOURCE" ] || die "一次只能指定一个更新包"
+			SOURCE=$1
+			;;
+	esac
+	shift
+done
+
+case "$COMMAND" in
+	check)
+		[ -n "$SOURCE" ] || die "check 需要提供更新包路径或 URL"
+		cmd_check "$SOURCE"
+		;;
+	apply)
+		[ -n "$SOURCE" ] || die "apply 需要提供更新包路径或 URL"
+		cmd_apply "$SOURCE"
+		;;
+	rollback) cmd_rollback ;;
+	status) cmd_status ;;
+	help|--help|-h) usage ;;
+	*) usage; exit 2 ;;
+esac

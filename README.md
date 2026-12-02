@@ -1,0 +1,140 @@
+# Keynux
+
+面向按键式小型 ARM 设备的 Arch Linux 发行版。系统以 wlroots 合成器为桌面核心，在 640x480 的掌机屏幕上提供可平铺、多窗口的掌上 Linux 工作台。
+
+目标机型为首发平台全志 H700（Anbernic RG35XX Plus / H / SP / 2024），架构按「带按键的通用 ARM 设备」设计，新增机型只需补充设备树与按键描述。
+
+## 当前状态
+
+| 模块 | 状态 | 说明 |
+| --- | --- | --- |
+| keynux-wm 合成器 | 已实现，可编译运行 | wlroots 0.20.2，标签布局、XWayland、缩放、LVGL 统一桌面、IPC |
+| keynux-input 交互层 | 已实现，可编译运行 | evdev 手柄、虚拟指针、和弦热键、屏幕键盘管理 |
+| 会话与启动器 | 已实现 | 环境注入、应用画像、systemd 单元 |
+| 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
+| 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
+| 多机型支持 | 已实现 | 设备树、按键、摇杆有无、面板与指针参数集中到 `data/devices/*.conf`，运行时按机型加载 |
+| 系统更新 | 已实现 | 离线签名包校验、机型过滤、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
+| 打包与镜像脚本 | 已实现 | Keynux 包与 aarch64 镜像脚本，按机型选择设备树与 profile |
+| H700 内屏显示 | 待内核补丁合入 | 主线 DTS 缺少 DE33、TCON 与面板节点，见 `docs/04-build-and-flash.md` |
+| 界面验证 | 无头环境通过 | 640x480 与 1280x720 的首页、顶栏、启动器、游戏库、设置中心与窗口截图均已验证 |
+
+## 设计要点
+
+1. **按键输入**：左摇杆驱动虚拟指针（死区与指数曲线），R1/R2 映射左右键；Select+Start 打开 wvkbd；L1 组合键完成窗口切换、关闭与启动器操作。
+2. **标签式窗口模型**：新窗口占满工作区成为新标签，L1+方向键即时切换；28px 顶栏常驻，内屏工作区为 640x452，外接 720p 为 1280x692。
+3. **统一渲染**：桌面界面全部由 LVGL 9.3 绘制，FreeType 加载 `KeynuxSans.otf`（Noto Sans CJK 子集）；顶栏、首页与启动器共用一套布局和基线，字形与垂直位置由字体统一提供。内屏字号为 12/16/24/40px，720p 输出按 1.5 倍使用 18/24/36/60px。
+4. **尺寸适配**：客户端按 640x480 布局；对未声明尺寸约束的旧程序，合成器将表面渲染到离屏缓冲，再等比缩放（`fit`）或拉伸至全屏（`stretch`）。
+5. **旧程序兼容**：启动时加载 XWayland，`keynux-launch` 按应用画像注入缩放与后端环境变量。
+6. **设置持久化**：设置中心直接修改运行时配置并立即应用，写入 `$XDG_CONFIG_HOME/keynux/keynux.conf` 或 `~/.config/keynux/keynux.conf`；启动时先读系统配置，再用用户配置覆盖。
+7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
+8. **机型描述**：`data/devices/*.conf` 保存设备树、面板、是否带摇杆、默认分辨率与指针参数；启动时先读设备树标识，再应用 profile，最后叠加系统与用户配置。
+9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型，用 pacman 单事务安装；旧包缓存与 `/etc/keynux` 备份支持回退。
+
+## 目录结构
+
+```
+src/                合成器与 keynuxctl（C11 + wlroots 0.20）
+  core/             生命周期、焦点、输出、配置、截图
+  input/            Wayland seat、手柄 evdev 后端与按键语义
+  shell/            XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
+  ui/               LVGL 顶栏、首页、启动器、游戏库、设置中心、字体与 .desktop 扫描
+  ipc/              Unix 套接字服务与 keynuxctl
+include/keynux/     按领域拆分的模块接口
+data/session/       会话脚本、配置、应用画像、systemd 单元
+data/network/       iwd、BlueZ 与 UHID 配置
+data/devices/       机型描述：DTB、面板、摇杆、分辨率与指针参数
+data/update/        离线更新命令与 manifest 示例
+third_party/        LVGL 9.3 源码与 lv_conf.h
+packages/           wlroots-0.20 与 Keynux 包
+image/              aarch64 镜像构建脚本
+docs/               架构、代码组织、输入、窗口模型、构建、兼容性、路线图
+```
+
+## 快速开始（在桌面 Linux 上验证）
+
+```sh
+# 依赖：wlroots 0.20 开发包、wayland、libxkbcommon、pixman、libdrm、freetype2、meson
+# LVGL 9.3 源码已内置于 third_party/lvgl，构建时使用仓库内副本
+meson setup build --buildtype=debug
+ninja -C build
+
+# 在现有 Wayland 会话中创建嵌套窗口，预览界面
+./build/keynux-wm -W -c /dev/null
+
+# 无显示设备时用无头后端做联调
+./build/keynux-wm -H -d -c /dev/null &
+WAYLAND_DISPLAY=wayland-0 foot &
+./build/keynuxctl state
+./build/keynuxctl screenshot /tmp/keynux.ppm   # 导出当前画面
+```
+
+`keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md`。
+
+## 测试
+
+```sh
+# 编译无警告
+meson setup build --buildtype=debug -Dwerror=true && ninja -C build
+
+# 无头冒烟：32 项断言覆盖窗口、标签、机型、启动器、设置中心、屏幕键盘、缩放、截屏与退出
+WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
+
+# 机型描述与更新清单测试
+sh tests/device-profiles.sh
+sh tests/update-check.sh
+```
+
+真机测试按 `docs/07-testing.md` 的分层顺序推进：引导与系统、输入设备、指针与和弦、窗口与标签、屏幕键盘、XWayland 与缩放、内屏，再到应用矩阵与长跑功耗。
+
+## 默认按键
+
+| 组合 | 动作 |
+| --- | --- |
+| 左摇杆 | 移动虚拟指针 |
+| R1 / R2 | 鼠标左键 / 右键（指针模式下） |
+| Select + Start | 屏幕键盘开关 |
+| L1 + ←/→（或 ↑/↓） | 上一个 / 下一个标签 |
+| L1 + A | 关闭当前窗口 |
+| L1 + Y | 应用启动器 |
+| L1 + X | 缩放模式循环（native → fit → stretch） |
+| L1 + B | 标签模式 / 独占模式切换 |
+| L1 + Start | 屏幕键盘开关 |
+| L1 + Menu | 结束会话 |
+| 单选 Select | 2.5 秒指针模式（无摇杆机型用十字键移动、A 点击） |
+| R3 | 指针模式锁定开关 |
+| 实体键盘方向键 | 启动器焦点移动 |
+| 实体键盘 Enter / Space | 启动器启动；首页无窗口时打开启动器 |
+| 实体键盘 Esc | 关闭启动器 |
+| 实体键盘 Page Up / Page Down | 启动器上一页 / 下一页 |
+| 实体键盘 Y / F1 | 首页无窗口时打开启动器；启动器打开时关闭 |
+| X（首页无窗口） | 打开游戏库 |
+| 启动器“设置” | 打开设置中心；方向键选行，←/→ 调整，A 切换，B 返回启动器 |
+
+完整键码与状态机见 `docs/02-input-and-keys.md`。实体 X/Y 的丝印顺序与内核上报相反，配置项 `swap_xy=true` 已按丝印校正。屏幕键盘以 layer-shell 图层覆盖在应用之上，键盘区域出现时顶栏与启动器入口保持可用。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| `docs/01-architecture.md` | 分层、进程模型、模块职责、资源预算 |
+| `docs/02-input-and-keys.md` | 设备树键码、指针曲线、和弦状态机、屏幕键盘 |
+| `docs/03-window-model.md` | 显示层级、标签状态机、强制缩放、IPC 协议 |
+| `docs/04-build-and-flash.md` | 构建链、分区布局、引导链、内核与面板、烧录、调试 |
+| `docs/05-compatibility.md` | XWayland、缩放环境矩阵、Wine、音频、输入法 |
+| `docs/06-roadmap.md` | v0.2–v0.4 计划与风险清单 |
+| `docs/07-testing.md` | 静态检查、无头冒烟、真机 bring-up、应用矩阵、稳定性与功耗 |
+| `docs/08-kernel.md` | 内核包、设备树、面板与 initramfs |
+| `docs/09-game-mode.md` | 全屏直通、输入让行、桌面组合键与操作指引 |
+| `docs/10-code-organization.md` | 目录、模块依赖、命名约定与构建入口 |
+| `docs/11-game-library.md` | ROM 扫描、核心映射、RetroArch 启动与游戏库验收 |
+| `docs/12-multi-device.md` | 机型描述字段、识别顺序、构建与新增机型 |
+| `docs/13-system-update.md` | 离线签名包、校验、安装、备份与回退 |
+
+## 已知边界
+
+- 内屏需要带 DE33/TCON/面板节点的内核；主线内核当前可通过 HDMI 输出工作。
+- U-Boot 引导链使用外部提供的 `u-boot-sunxi-with-spl.bin`，镜像脚本保留原引导区内容。
+- 屏幕键盘依赖 `wvkbd`，首次启动前需确认该包可用。
+- 系统更新依赖可写根、pacman 缓存中的旧包与已部署的更新公钥；当前采用单根分区，A/B 分区列入后续规划。
+- 机型描述中的面板与设备树由内核包提供；profile 仅覆盖参数，设备树文件随内核包安装。

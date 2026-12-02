@@ -1,0 +1,30 @@
+#!/bin/sh
+# keynux-launch：按应用画像注入缩放与后端环境，再执行目标命令。
+#
+# 用法: keynux-launch <命令> [参数...]
+#       KEYNUX_PROFILE=firefox keynux-launch firefox
+set -eu
+
+if [ "$#" -eq 0 ]; then
+	echo "用法: keynux-launch <命令> [参数...]" >&2
+	exit 2
+fi
+
+# 目标 640x480 的逻辑分辨率下，1 倍界面尺度配合字体 DPI 提升最平衡。
+export GDK_SCALE="${GDK_SCALE:-1}"
+export GDK_DPI_SCALE="${GDK_DPI_SCALE:-1.25}"
+export QT_SCALE_FACTOR="${QT_SCALE_FACTOR:-1}"
+export QT_FONT_DPI="${QT_FONT_DPI:-120}"
+export QT_AUTO_SCREEN_SCALE_FACTOR=0
+export WINIT_X11_SCALE_FACTOR=1
+export SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=1
+
+profile="${KEYNUX_PROFILE:-$(basename "$1")}"
+profile_file="/etc/keynux/profiles/${profile}.conf"
+if [ -r "$profile_file" ]; then
+	# 画像文件为 KEY=VALUE 形式，只接受大写变量名
+	# shellcheck disable=SC1090
+	. "$profile_file"
+fi
+
+exec "$@"

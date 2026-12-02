@@ -1,0 +1,152 @@
+#!/bin/sh
+# Keynux 网络控制：iwd 前端，负责状态、扫描、连接与断开。
+set -eu
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+DEV="${KEYNUX_WLAN:-}"
+
+die() {
+	printf '错误: %s\n' "$*" >&2
+	exit 1
+}
+
+find_device() {
+	if [ -n "$DEV" ]; then
+		printf '%s\n' "$DEV"
+		return
+	fi
+	for path in /sys/class/net/*; do
+		[ -e "$path/wireless" ] || continue
+		basename "$path"
+		return
+	done
+	return 1
+}
+
+need_device() {
+	DEV=$(find_device) || die "未检测到无线网卡"
+}
+
+require_iwd() {
+	command -v iwctl >/dev/null 2>&1 || die "iwd 未安装"
+	systemctl is-active --quiet iwd || die "iwd 服务未运行：systemctl start iwd"
+}
+
+station_show() {
+	iwctl station "$DEV" show 2>/dev/null
+}
+
+field() {
+	station_show | sed -n "s/^[[:space:]]*$1[[:space:]]*//p" | head -1
+}
+
+ipv4() {
+	ip -4 -o addr show dev "$DEV" 2>/dev/null |
+		awk '{print $4}' | cut -d/ -f1 | head -1
+}
+
+status() {
+	need_device
+	require_iwd
+	state=$(field 'State')
+	network=$(field 'Connected network')
+	address=$(ipv4)
+	[ -n "$state" ] || state="未知"
+	printf '设备: %s\n' "$DEV"
+	printf '状态: %s\n' "$state"
+	printf '网络: %s\n' "${network:-未连接}"
+	printf '地址: %s\n' "${address:-未分配}"
+	if command -v resolvectl >/dev/null 2>&1; then
+		dns=$(resolvectl dns "$DEV" 2>/dev/null | sed 's/^Link [0-9]* ([^)]*): //')
+		[ -n "$dns" ] && printf 'DNS: %s\n' "$dns"
+	fi
+}
+
+short_status() {
+	need_device
+	if ! systemctl is-active --quiet iwd; then
+		printf 'WLAN 服务已停止\n'
+		return
+	fi
+	state=$(field 'State')
+	network=$(field 'Connected network')
+	if [ "$state" = "connected" ]; then
+		printf 'WLAN 已连接：%s\n' "${network:-已连接}"
+	else
+		printf 'WLAN 未连接\n'
+	fi
+}
+
+scan() {
+	need_device
+	require_iwd
+	iwctl station "$DEV" scan >/dev/null
+	sleep 2
+	iwctl station "$DEV" get-networks
+}
+
+connect_network() {
+	[ $# -ge 1 ] || die "用法: keynux-net connect <SSID> [密码]"
+	need_device
+	require_iwd
+	ssid=$1
+	password=${2-}
+	if [ -z "$password" ] && [ -t 0 ]; then
+		printf '密码（开放网络可直接回车）: ' >&2
+		stty -echo
+		IFS= read -r password || true
+		stty echo
+		printf '\n' >&2
+	fi
+	if [ -n "$password" ]; then
+		iwctl --passphrase "$password" station "$DEV" connect "$ssid"
+	else
+		iwctl station "$DEV" connect "$ssid"
+	fi
+	sleep 1
+	status
+}
+
+disconnect_network() {
+	need_device
+	require_iwd
+	iwctl station "$DEV" disconnect
+}
+
+forget_network() {
+	[ $# -ge 1 ] || die "用法: keynux-net forget <SSID>"
+	require_iwd
+	iwctl known-networks "$1" forget
+}
+
+usage() {
+	cat <<'USAGE'
+用法: keynux-net <命令>
+
+命令:
+  status              显示无线设备、连接、地址与 DNS
+  status --short      单行状态，供顶栏使用
+  scan                扫描并列出可见网络
+  connect <SSID> [密码]
+                      连接网络；省略密码时在终端提示
+  disconnect          断开当前网络
+  forget <SSID>       删除已保存的网络
+USAGE
+}
+
+[ $# -ge 1 ] || { usage; exit 2; }
+command=$1
+shift
+case "$command" in
+	status)
+		[ "${1-}" = "--short" ] && short_status || status
+		;;
+	scan) scan ;;
+	connect) connect_network "$@" ;;
+	disconnect) disconnect_network ;;
+	forget) forget_network "$@" ;;
+	help|-h|--help) usage ;;
+	*) usage; exit 2 ;;
+esac

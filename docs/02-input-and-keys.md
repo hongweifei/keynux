@@ -1,0 +1,151 @@
+# 输入模型与键位
+
+## 设备事实（来自主线设备树）
+
+`packages/linux-keynux/sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dts` 与 `sun50i-h700-anbernic-rg35xx-h-rev6-panel.dts` 给出了按键与摇杆的完整描述，Keynux 的键位表直接按它实现。
+
+| 物理键 | 内核键码 | 说明 |
+| --- | --- | --- |
+| A / B / X / Y | `BTN_EAST` / `BTN_SOUTH` / `BTN_WEST` / `BTN_NORTH` | 实体 X 在上、Y 在左；内核上报与丝印相反，由 `swap_xy` 校正 |
+| 十字键 | `BTN_DPAD_UP/DOWN/LEFT/RIGHT` | 独立四键，非 hat 轴 |
+| L1 / L2 / R1 / R2 | `BTN_TL` / `BTN_TL2` / `BTN_TR` / `BTN_TR2` | L2/R2 为数字键，无模拟量 |
+| Select / Start / Menu | `BTN_SELECT` / `BTN_START` / `BTN_MODE` | Menu 位于机身侧面 |
+| 摇杆按下（H） | `BTN_THUMBL` / `BTN_THUMBR` | 与 `adc-joystick` 同一设备 |
+| 音量 | `KEY_VOLUMEUP` / `KEY_VOLUMEDOWN` | 独立 `gpio-keys-volume` 设备，带自动重复 |
+| 合盖（SP） | `SW_LID` | 输入类型为 `EV_SW` |
+
+摇杆由 `adc-joystick` 提供，四轴经 `io-channel-mux` 分时采样：
+
+| 轴 | 键码 | 设备树区间 | 采样 |
+| --- | --- | --- | --- |
+| 左摇杆 X / Y | `ABS_X` / `ABS_Y` | `4096..0` / `0..4096` | `poll-interval = 60ms` |
+| 右摇杆 X / Y | `ABS_RX` / `ABS_RY` | `0..4096` / `4096..0` | 同上 |
+
+区间存在反向（例如 `4096..0`），Keynux 在打开设备时读取 `EVIOCGABS`，按 `(value - center) / half_range` 归一化，方向自动与物理方向一致。
+
+实体按键丝印与内核码在 RG35XX Plus 上相反：上方的 X 上报 `BTN_WEST`，左侧的 Y 上报 `BTN_NORTH`。`kx_input` 默认读取 `swap_xy=true`，把 `BTN_WEST` 解释为 X、`BTN_NORTH` 解释为 Y，使 `L1 + X` 始终对应缩放、`L1 + Y` 始终对应启动器。若某批主板回读方向正常，将配置改为 `swap_xy=false` 即可。
+
+`60ms` 的采样间隔对指针而言精度较低。指针按 8ms 积分并插值，能够满足基本操作；将设备树的 `poll-interval` 调整为 `20` 后操作连续性明显提升，代价是空闲唤醒从每秒 16 次增加到 50 次。
+
+## 手柄采用独立 evdev 通道的原因
+
+libinput 适合统一管理键盘、触摸与开关设备；设备抓取接口位于 evdev 层，libinput 在“修饰键按下”期间仍会分发同一次按键。因此：
+
+- 手柄与摇杆由 `kx_input` 直接 `open("/dev/input/eventN")`，只读、非阻塞。
+- 活动输入法（键盘、音量、合盖）仍由 wlroots 的 libinput 后端处理。
+- 普通状态下设备保持可读，模拟器、游戏与 Steam 输入可直接读取同一节点。
+
+```mermaid
+stateDiagram-v2
+    [*] --> 直通: 打开设备（普通模式）
+    直通 --> 抓取: L1 或 Select 按下
+    抓取 --> 直通: 修饰键全部释放
+    抓取 --> 抓取: 组合键触发（关闭窗口/切换标签/启动器）
+    直通 --> 指针窗口: 单选 Select（2.5 秒）
+    指针窗口 --> 直通: 超时
+    直通 --> 指针锁定: R3
+    指针锁定 --> 直通: R3
+```
+
+抓取带来的可见现象：按下 L1 的瞬间，该次 `BTN_TL` 事件仍可能被已打开设备节点的应用读到；L1 之后按下的键则由合成器独占。该窗口限制在一帧以内。
+
+## 虚拟指针
+
+```mermaid
+flowchart LR
+    A["ABS_X / ABS_Y<br/>0..4096"] --> B["归一化到 -1..1<br/>按实际 min/max"]
+    B --> C{"模长 < 死区<br/>0.14"}
+    C -- 是 --> D["速度归零"]
+    C -- 否 --> E["重标定 (m-dz)/(1-dz)"]
+    E --> F["指数曲线 pow(x, 1.6)"]
+    F --> G["速度 = m × 900 px/s"]
+    G --> H["每 8ms 积分一次<br/>wlr_cursor_move"]
+    H --> I["命中测试 → seat 指针事件"]
+```
+
+参数位于 `/etc/keynux/keynux.conf`：
+
+| 参数 | 默认 | 作用 |
+| --- | --- | --- |
+| `pointer_deadzone` | 0.14 | 低于该模长视为摇杆回中，抑制抖动 |
+| `pointer_curve` | 1.6 | 越大越偏“慢速精细、快速甩动” |
+| `pointer_max_speed` | 900 | 满杆时每秒移动的像素数，横穿 640px 约需 0.7 秒 |
+| `pointer_tap_hold_ms` | 2500 | 单选 Select 后指针模式保持时长 |
+
+机型 profile 会在系统配置之前写入对应默认值：RG35XX H 使用 0.14 / 1.6 / 900，无摇杆机型使用 0.22 / 1.8 / 760。系统配置与用户配置仍可覆盖这些值。
+
+指针事件仅在“指针模式”下投递，以降低游戏内误点概率：
+
+1. 客户端调用 `set_cursor` 并给出非空光标时，进入指针模式（桌面应用、浏览器、终端都属此类）。
+2. 客户端隐藏光标（游戏常见）时退出指针模式，R1/R2 保持无点击。
+3. R3 可锁定指针模式，供 Wine 游戏菜单等特殊场景使用。
+4. 无摇杆机型（Plus、SP、2024）通过单选 Select 打开 2.5 秒指针窗口，用十字键以 16px/次的步长移动、A 键点击。
+
+游戏模式采用独立的输入路径：鼠标移动与按键直接投递到游戏表面，界面命中、窗口拖动与缩放保持停用；退出游戏模式后恢复指针模式，光标重新可见。
+
+## 组合键
+
+| 组合 | 动作 | 实现位置 |
+| --- | --- | --- |
+| Select + Start | 屏幕键盘开关 | `handle_chord` |
+| Select + 方向 | 指针微移 16px | `handle_chord` |
+| Select + A | 左键单击 | `handle_chord` |
+| L1 + ← / ↑ | 上一个标签 | `kx_layout_focus_next(-1)` |
+| L1 + → / ↓ | 下一个标签 | `kx_layout_focus_next(1)` |
+| L1 + A | 关闭当前窗口 | `kx_layout_close_active` |
+| L1 + Y | 启动器 | `kx_ui_launcher_toggle` |
+| L1 + X | 缩放模式循环 | `kx_view_toggle_zoom` |
+| L1 + B | 标签 / 独占模式 | `kx_layout_set_mode` |
+| L1 + Start | 屏幕键盘开关 | 与 Select+Start 等效 |
+| L1 + R1 | 当前窗口进入游戏模式 | `kx_game_enter` |
+| L1 + Menu | 结束会话 | `kx_server_terminate` |
+| L1 + R1 + Menu | 退出游戏模式 | `handle_button` 游戏模式分支 |
+| R1 / R2 | 左键 / 右键 | 仅指针模式 |
+| R3 | 指针锁定 | `kx_input` |
+
+游戏模式下 `L1`、`Select` 组合键全部让给应用，只有 `L1 + R1 + Menu` 由合成器处理。退出游戏模式后恢复桌面组合键。
+
+每个组合触发时，顶栏中段显示 2 秒状态提示，给出动作名称；提示文本由 LVGL 标签渲染，窗口工作区保持完整。
+
+## 实体键盘与手柄接入
+
+外接 USB 或蓝牙键盘由 wlroots 的 libinput 后端接入，键盘事件在 `handle_keyboard_key` 中先于 seat 分发判断。启动器打开，或当前输出窗口数为零时，方向键、回车、Esc 与翻页键交给 LVGL；设置中心打开时，上下选行、左右调整、A/回车切换、B/Esc 返回启动器；窗口存在且启动器关闭时，按键继续送进应用。游戏模式下音量键与界面按键随事件进入游戏，所有键盘事件直接进入游戏表面。
+
+手柄设备由 `kx_input` 独立枚举，启动时扫描 `/dev/input/event*`，并在 `/dev/input` 上注册 inotify 监听。设备插入时立即打开并登记，拔出或读取到 `ENODEV` 时关闭 fd、释放 `EVIOCGRAB` 并从设备链表移除；2 秒定时扫描作为目录监听失效时的回退方案。蓝牙 HID 手柄由 BlueZ 创建同名 evdev 节点，进入同一条路径。
+
+按键映射同时支持 `BTN_DPAD_*` 与 `ABS_HAT0X/ABS_HAT0Y` 十字帽。hat 轴按 -1、0、1 三态转换为方向键边沿事件，第三方手柄即使只上报 hat 轴也能操作启动器与指针。
+
+| 按键 | 行为 |
+| --- | --- |
+| 方向键 | 在启动器 3x3 网格中移动焦点 |
+| Enter / KP_Enter / Space | 启动当前条目；首页无窗口时打开启动器 |
+| Esc / BackSpace | 关闭启动器 |
+| Page Up | 上一页 |
+| Page Down / Tab | 下一页 |
+| Y / F1 | 首页无窗口时打开启动器；启动器打开时关闭 |
+
+实体键盘导航仅作用于界面焦点，应用输入保持原状；启动器关闭后，键盘恢复为普通输入设备。设置中心沿用同一套界面按键，左右键在数值行按步长调整，在枚举行循环取值。
+
+`keynuxctl ui.key <name>` 提供同一套界面按键注入，`name` 取 `left`、`right`、`up`、`down`、`a`、`b`、`x`、`y`、`l1`、`r1`。该命令用于无头自动测试，可脱离实体键盘运行。
+
+## 屏幕键盘
+
+`Select + Start` 启动 `/etc/keynux/keynux.conf` 中的 `osk_command`，默认：
+
+```
+wvkbd-mobintl -L 220 -fn "Noto Sans CJK SC 10"
+```
+
+wvkbd 是 layer-shell 客户端，使用 `zwp_virtual_keyboard_v1` 注入按键。合成器在启动时创建 `wlr_virtual_keyboard_manager_v1`，收到新虚拟键盘后立即加入 `seat0`，因此键盘输入与物理键盘走同一条分发路径。
+
+再次按下组合键时向该进程发送 `SIGTERM`，输入法退出后图层自动消失；`kx_input` 在 8ms 定时器中回收退出码，避免僵尸进程。
+
+## 音量键
+
+音量键属于独立 `gpio-keys-volume` 设备，由 libinput 上报为 `XF86AudioRaiseVolume` / `XF86AudioLowerVolume`。合成器直接转换为：
+
+```sh
+wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+
+```
+
+并在顶栏提示当前动作；按键由合成器消费，播放器音量与系统音量保持独立。

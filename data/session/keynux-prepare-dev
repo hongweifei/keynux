@@ -1,0 +1,13 @@
+#!/bin/sh
+# keynux-prepare-dev：确保终端应用有可用的 PTY。
+# 正常 systemd 启动会挂载 devpts；这里执行一次幂等补偿，避免 foot 因
+# /dev/ptmx 缺失而直接退出。
+set -eu
+
+mkdir -p /dev/pts
+if ! mountpoint -q /dev/pts; then
+	mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts
+fi
+if [ ! -e /dev/ptmx ]; then
+	ln -s pts/ptmx /dev/ptmx
+fi

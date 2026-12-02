@@ -1,0 +1,48 @@
+#!/bin/sh
+# keynux-session：以合成器为唯一会话进程，负责注入全局环境。
+set -eu
+
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+export XDG_RUNTIME_DIR
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+export XDG_SESSION_TYPE=wayland
+export XDG_SESSION_DESKTOP=keynux
+export XDG_CURRENT_DESKTOP=Keynux
+export XDG_SESSION_CLASS=user
+
+# 让各工具包默认走 Wayland，避免在无 XWayland 的场景回落到 X11
+export GDK_BACKEND=wayland,x11
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export SDL_VIDEODRIVER=wayland
+export MOZ_ENABLE_WAYLAND=1
+export ELECTRON_OZONE_PLATFORM_HINT=wayland
+export CLUTTER_BACKEND=wayland
+export ELM_DISPLAY=wl
+export KEYNUX_SESSION=1
+
+# 键盘布局与输入法
+export XKB_DEFAULT_MODEL=pc105
+export XKB_DEFAULT_LAYOUT="${KEYNUX_KEYMAP:-us}"
+export XCURSOR_THEME="${XCURSOR_THEME:-handhelds}"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+export GTK_IM_MODULE=wayland
+export QT_IM_MODULE=textinput
+export XMODIFIERS=@im=none
+
+# 音频与会话总线
+export PIPEWIRE_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+
+CONFIG="${KEYNUX_CONFIG:-/etc/keynux/keynux.conf}"
+
+# 启动用户级音频服务（若启用）
+if command -v pipewire >/dev/null 2>&1; then
+	pipewire >/dev/null 2>&1 &
+	pipewire-pulse >/dev/null 2>&1 &
+	wireplumber >/dev/null 2>&1 &
+fi
+
+exec keynux-wm -c "$CONFIG" "$@"

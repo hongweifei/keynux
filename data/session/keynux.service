@@ -1,0 +1,24 @@
+[Unit]
+Description=Keynux 图形会话
+After=seatd.service systemd-user-sessions.service
+Wants=seatd.service
+Conflicts=getty@tty1.service
+Before=graphical.target
+
+[Service]
+Type=simple
+User=keynux
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=KEYNUX_CONFIG=/etc/keynux/keynux.conf
+ExecStartPre=+/usr/bin/keynux-prepare-dev
+ExecStart=/usr/bin/keynux-session
+Restart=always
+RestartSec=2
+KillMode=mixed
+
+[Install]
+WantedBy=graphical.target

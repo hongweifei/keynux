@@ -1,0 +1,5 @@
+build/
+image/root/
+*.img
+*.tar.gz
+*.pkg.tar.zst

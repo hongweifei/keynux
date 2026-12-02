@@ -1,0 +1,7 @@
+# 许可说明
+
+本包的内核代码与补丁按 GPL-2.0-only 授权，来源为 Linux 7.2 与 ROCKNIX H700 补丁。
+
+`anbernic,rg35xx-*.panel` 是面板初始化数据，来源与再分发条件见
+`../keynux-panel-firmware/LICENSE`。这些数据通过 `CONFIG_EXTRA_FIRMWARE`
+嵌入 `Image`，因此内核镜像的再分发同样受该条件约束。

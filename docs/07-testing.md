@@ -1,0 +1,306 @@
+# 测试
+
+测试按成本与真实度分层：底层检查成本较低，顶层检查贴近真机。合成器与输入逻辑可在无显示设备的环境验证，硬件相关问题在真机上定位。
+
+```mermaid
+flowchart TB
+    L5["L5 稳定性与功耗<br/>8 小时长跑、内存与温度"] --> L4["L4 应用矩阵<br/>浏览器、播放器、模拟器、Wine"]
+    L4 --> L3["L3 真机 bring-up<br/>引导、DRM、按键、内屏"]
+    L3 --> L2["L2 打包与镜像<br/>aarch64 构建、分区、extlinux"]
+    L2 --> L1["L1 无头冒烟<br/>窗口、标签、启动器、键盘、退出"]
+    L1 --> L0["L0 静态检查<br/>编译无警告、脚本语法"]
+```
+
+## L0 静态检查
+
+```sh
+meson setup build --buildtype=debug -Dwerror=true
+ninja -C build
+
+sh -n data/session/keynux-session data/session/keynux-launch \
+      data/update/keynux-update tests/smoke.sh tests/device-profiles.sh \
+      tests/update-check.sh
+bash -n image/build-image.sh
+shellcheck data/session/keynux-session data/session/keynux-launch \
+           data/update/keynux-update image/build-image.sh tests/smoke.sh \
+           tests/device-profiles.sh tests/update-check.sh
+```
+
+机型描述与更新清单可以独立于合成器验证：
+
+```sh
+sh tests/device-profiles.sh   # 字段、设备树源、面板固件、摇杆标记
+sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-run
+```
+
+通过标准：编译无警告（`-Dwerror=true` 下构建成功），脚本无 shellcheck error 级问题。`SC2086` 一类的 word splitting 提示按实际风险逐条处理。
+
+## L1 无头冒烟
+
+`tests/smoke.sh` 在无显示设备的环境启动合成器（headless 后端 + pixman 渲染），逐项断言并通过 IPC 读取状态：
+
+```sh
+WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
+```
+
+覆盖 32 项：
+
+| 分组 | 断言 |
+| --- | --- |
+| 启动 | IPC 套接字在 5 秒内就绪 |
+| 机型 | `KEYNUX_DEVICE=rg35xx-h` 时 `device.id/name/width/stick` 与描述一致 |
+| 窗口 | 初始 0 标签；第一个窗口映射并成为活动标签；第二个窗口成为新活动标签 |
+| 状态 | `tabBar` 以 JSON 布尔值输出，避免字符串与布尔值混用 |
+| 标签 | `tab.next` 循环、`tab.activate` 精确切换 |
+| 启动器 | 打开与关闭后合成器存活、标签数不变、方向键移动焦点 |
+| 设置中心 | 打开成功；切换并恢复布局；调整指针死区并写入用户配置；B 返回启动器 |
+| 屏幕键盘 | `kb.toggle` 后状态为真，`kb.hide` 后为假（无 wvkbd 时跳过这两项） |
+| 缩放 | `zoom.set fit` 返回 `fit` 或按渲染器能力回退到 `native` |
+| 截屏 | 文件路径含双引号时请求仍为合法 JSON 并写入截图 |
+| 关闭 | 逐个关闭至 0 标签 |
+| 启动 | `view.launch` 启动 foot 后标签数为 1 |
+| 退出 | `session.quit` 后进程在 3 秒内退出 |
+| 健壮性 | 日志无断言失败与段错误 |
+
+需要留证时，可由合成器导出画面：
+
+```sh
+keynuxctl screenshot /tmp/keynux.ppm   # 640x480，PPM 无损
+```
+
+截图走离屏渲染与共享内存路径，pixman 与 DRM 的 shm 缓冲均可使用；dmabuf 输出返回失败，属于当前实现的边界。
+
+扩展方式：新增 IPC 命令时在脚本尾部追加一段 `ctl <命令>` 加 `check`，保持“每条命令至少一个状态断言”的密度。
+
+无头环境的边界：pixman 只验证布局、焦点、生命周期与协议；dmabuf 离屏缩放、GLES2 合成、DRM 提交都必须到 L3 之后验证。脚本会把缩放回退视为通过，正是为了区分“逻辑正确”与“渲染能力”。
+
+可选的泄漏检查：
+
+```sh
+XDG_RUNTIME_DIR=/tmp/kxval valgrind --leak-check=full --error-exitcode=1 \
+  ./build/keynux-wm -H -c /dev/null
+```
+
+wlroots 与 Mesa 在退出路径上存在已知的一次性分配。判定标准为稳定状态下 RSS 不随操作增长，valgrind 报告仅作参考。
+
+### 游戏库
+
+在镜像的 `game_dirs` 放入测试 ROM，在 `core_dir` 放入对应核心文件，或用可执行桩替代 RetroArch：
+
+```sh
+keynuxctl output.focus 1
+keynuxctl launcher.games
+keynuxctl state   # launcher.games=true，total 与实际 ROM 数一致
+keynuxctl ui.key x  # 切到应用列表
+keynuxctl ui.key x  # 切回游戏库
+keynuxctl ui.key a  # 启动当前游戏
+```
+
+启动桩应记录参数，核对 `-f -L <core_dir>/<core> <rom>`；桩退出后确认 `launcher.open=true` 且 `launcher.games=true`。移走核心并执行 `keynuxctl launcher.reload`，副标题应显示“核心未安装”，按 `A` 后启动器保持打开。640×480 与 1280×720 各截一张图，检查卡片、页码与底栏提示。
+
+### 桌面预览（可选）
+
+无掌机时也可预览界面：在任意 Wayland 桌面（含 WSLg、Sway、GNOME）中运行
+
+```sh
+WAYLAND_DISPLAY=wayland-0 ./build/keynux-wm -W -c /dev/null
+```
+
+合成器作为父会话的客户端显示一个标题为 `Keynux` 的窗口，内部按 640x480 布局。窗口尺寸由父合成器决定（常见 1280x720），布局按实际输出尺寸计算；随后 `WAYLAND_DISPLAY=wayland-0 foot` 即可在里面开窗口、切标签。此路径验证界面与交互；DRM、内屏与按键设备在真机阶段验证。
+
+## L2 打包与镜像
+
+在 aarch64 chroot 中构建，避免仅在 x86_64 上构建造成的误判：
+
+```sh
+sudo DEVICE=rg35xx-h KEYNUX_SRC=$PWD ./image/build-image.sh
+```
+
+检查项：
+
+| 对象 | 命令 | 通过标准 |
+| --- | --- | --- |
+| 包内容 | `pacman -Qlp keynux-wm` | 二进制、配置、systemd 单元齐全 |
+| 单元文件 | `systemd-analyze verify keynux.service` | 无 error |
+| 分区表 | `sfdisk -d build/keynux-rg35xx-h.img` | 首分区从 8MiB 开始，p1 128MiB FAT32 |
+| 文件系统 | `fsck.vfat -n`、`e2fsck -fn` | 无错误 |
+| 引导配置 | 挂载 p1 查看 `extlinux/extlinux.conf` | `LINUX`、`FDT`、`root=PARTUUID` 三项与镜像一致 |
+| 设备树 | p1 下 `dtbs/` | 存在目标机型的 `.dtb` |
+| 机型 profile | `pacman -Qlp keynux-system` 与镜像 `/etc/keynux/device` | profile 安装到 `/usr/share/keynux/devices`，镜像写入目标机型 id |
+| 更新包 | `keynux-update check`、`apply --dry-run`、`apply`、`rollback` | 校验、安装、回退均成功，状态文件指向正确目录 |
+
+镜像构建之后先用 `qemu-system-aarch64` 直接引导内核与 initramfs 验证用户态启动，能在上机前排除大部分打包错误。
+
+## L3 真机 bring-up
+
+按顺序验证，每一步失败都能定位到具体层，减少反复烧卡。
+
+### 1. 引导与系统
+
+保留原卡前 8MiB 写入镜像，HDMI 接显示器，串口 115200 观察日志。
+
+| 检查 | 命令 | 通过标准 |
+| --- | --- | --- |
+| 引导链 | 串口输出 | U-Boot 输出 `Booting` 并跳转内核 |
+| 内核启动 | `dmesg` | 无 `Call trace`，根分区挂载成功 |
+| 服务 | `systemctl status keynux` | active，合成器已启动 |
+| 显示 | `ls /sys/class/drm` | 出现 `card0-HDMI-A-1` 等连接器 |
+
+### 2. 输入设备
+
+```sh
+evtest                      # 选择 gpio-keys-gamepad
+evtest /dev/input/eventN    # adc-joystick，拨动摇杆看 ABS_X/ABS_Y
+libinput debug-events       # 确认音量键与合盖开关被 libinput 接管
+```
+
+逐键核对 `docs/02-input-and-keys.md` 的键码表：A=`BTN_EAST`、B=`BTN_SOUTH`、X=`BTN_NORTH`、Y=`BTN_WEST`，L1=`BTN_TL`、R1=`BTN_TR`，L2/R2=`BTN_TL2`/`BTN_TR2`，Select=`BTN_SELECT`、Start=`BTN_START`、Menu=`BTN_MODE`。键码不符时优先核对设备树，代码保持原状。
+
+摇杆检查两项：
+
+1. 方向：向右推 `ABS_X` 值应朝设备树 `abs-range` 的对应端变化；方向相反说明区间未按 `EVIOCGABS` 归一化。
+2. 采样：`evtest` 连续拨动时事件间隔应接近设备树 `poll-interval`，默认 60ms 体现为明显阶梯，可作为改 `20ms` 的依据。
+
+### 3. 指针与和弦
+
+| 检查 | 方法 | 通过标准 |
+| --- | --- | --- |
+| 死区 | 松手静置 5 秒 | 光标不漂移 |
+| 速度 | 满杆横越 640px | 0.6–0.9 秒 |
+| 精细度 | 半杆轻推 | 单次移动 1–3px |
+| 点击 | R1/R2 | 指针模式下按下与释放对应左右键 |
+| 指针模式判定 | 打开终端与全屏游戏各一次 | 终端有指针，游戏无指针 |
+| 和弦 | L1+方向、L1+A、L1+Y、L1+X、L1+Start、L1+Menu | 每个组合触发对应动作，顶栏提示正确 |
+| 游戏组合 | L1+R1 进入、L1+R1+Menu 退出 | 进入后组合键由应用接收，退出后桌面组合恢复 |
+| 无摇杆降级 | Plus/SP 机型单选 Select | 2.5 秒指针窗口内十字键移动、A 点击 |
+
+### 4. 游戏直通
+
+启动 `foot -F` 或用 `keynuxctl game.enter` 让当前窗口进入游戏模式：
+
+| 检查 | 方法 | 通过标准 |
+| --- | --- | --- |
+| 状态 | `keynuxctl state` | `game.active`、`tabs[].fullscreen`、`outputs[].game` 同时为 true |
+| 桌面层 | 观察 640×480 与 1280×720 | 顶栏、标签栏、边框全部消失 |
+| 几何 | 截图取像素 | 窗口内容从输出 `(0,0)` 覆盖整屏 |
+| 输入 | 游戏中按 L1、Select 组合 | 应用收到按键，桌面保持静默 |
+| 退出 | L1+R1+Menu、`keynuxctl game.exit`、应用取消全屏 | 三条路径都能回到桌面并恢复原几何 |
+| 双输出 | 内屏进游戏、外接屏留桌面 | 只有游戏所在输出隐藏桌面层 |
+| 操作指引 | 启动器“操作指引”或 `keynux-guide` | 终端显示完整指引，`less`/`more` 可翻页 |
+| 直通扫描 | 真机 DRM 日志或画面撕裂/延迟对比 | 单层不透明全屏时由 DRM 直接扫描；弹出菜单后恢复合成 |
+
+QEMU 的 headless 后端没有 DRM 扫描平面，直通扫描只能在 H700 真机确认；其余项目已在 QEMU 用 640×480 与 1280×720 双输出验证。组合键通过虚拟手柄注入验证：`L1+R1` 进入游戏模式，`L1+R1+Menu` 退出并恢复桌面。
+
+### 5. 窗口与标签
+
+打开终端、浏览器、RetroArch 各一个：
+
+| 检查 | 通过标准 |
+| --- | --- |
+| 新窗口入栈 | 新窗口占满工作区，顶栏标签序号递增 |
+| 切换时延 | L1+方向后新标签在一帧内可见，操作流畅 |
+| 焦点正确 | 切换后按键进入新窗口，输入法跟随 |
+| 关闭回落 | L1+A 后焦点回退到右侧标签，右侧为空时回退到最左侧 |
+| 独占模式 | `L1+B` 切 kiosk 后开新窗口，旧窗口被关闭 |
+| 顶栏不遮挡 | 顶栏固定占用顶部 28px，正文首行完整显示 |
+
+### 6. 屏幕键盘
+
+| 检查 | 通过标准 |
+| --- | --- |
+| 呼出 | Select+Start 后 wvkbd 从底部弹出，高度约 220px |
+| 输入 | 在 `cat` 中按键，字符正确回显 |
+| 组合键 | 键盘上的 Shift、Ctrl 与符号层可用 |
+| 焦点 | 键盘弹出后按键事件进入屏幕键盘 |
+| 收起 | 再按一次组合键，键盘消失，焦点回到应用 |
+| 顶栏可见 | 键盘弹出时顶栏仍完整显示，启动器入口可用 |
+
+### 7. 界面与排版
+
+| 检查 | 通过标准 |
+| --- | --- |
+| 中文渲染 | 首页、顶栏、启动器中的中文完整显示，无空白格与方框 |
+| 文本基线 | 放大截取含中英文混排的标签与卡片，字符落在同一基线，无逐字上下漂移 |
+| 文本截断 | 长中文标签截断在完整字符边界，末尾为省略号 |
+| 首页 | 无窗口时显示 Keynux 标识、中文说明、按键提示卡与当前输出尺寸 |
+| 顶栏常驻 | 无窗口、单窗口、启动器打开三种状态下顶栏都可见，高度 28px |
+| 启动器 | 3x3 网格、选中描边、A 启动、B 返回、L1/R1 翻页与鼠标点击均可用 |
+| 720p 排版 | 1280x720 输出使用 18/24/36/60px 字号，首页与启动器布局完整 |
+| 实体键位 | 按上方的 X 触发缩放，按左侧的 Y 打开启动器 |
+
+### 8. XWayland 与缩放
+
+```sh
+DISPLAY=:0 xeyes          # 旧 X11 程序窗口进入标签管理
+DISPLAY=:0 xterm -geometry 160x60   # 超尺寸窗口，用于验证缩放
+```
+
+| 检查 | 通过标准 |
+| --- | --- |
+| 惰性启动 | X11 客户端出现前 `pgrep Xwayland` 为空，连接后进程出现 |
+| 菜单定位 | X11 程序的右键菜单出现在指针位置，不偏移 |
+| fit | 1280x960 客户端等比缩放到 640x480 内，上下保留边距 |
+| stretch | 拉伸至全屏，比例失真且内容保持完整 |
+| 回退 | 渲染器不支持 ARGB8888 时记录错误并保持 native，程序可用 |
+
+### 9. 内屏（补丁就绪后）
+
+| 检查 | 方法 | 通过标准 |
+| --- | --- | --- |
+| 模式 | `modetest -c` | 出现 640x480 模式 |
+| 彩条 | `modetest -s <connector>@<crtc>:640x480` | 无花屏、无色偏 |
+| 灰阶 | 显示 16 级灰阶图 | 无明显断层与色带 |
+| 闪烁 | 相机 1/1000 秒拍摄白场 | 无水波纹 |
+| 背光 | 调节 `brightness` | 线性变化，无频闪 |
+| 撕裂 | 快速滚动终端 | 无水平撕裂 |
+
+## L4 应用矩阵
+
+每项记录：能否启动、是否可操作、内存占用、帧率、异常日志。
+
+| 应用 | 启动方式 | 通过标准 |
+| --- | --- | --- |
+| foot | 启动器“终端” | 打开、输入、切换正常 |
+| Chromium | `keynux-launch chromium --force-device-scale-factor=1` | 页面可读，滚动流畅，地址栏可输入 |
+| Firefox | `keynux-launch firefox` | 同上，内存不超过 400MB |
+| mpv | `keynux-launch mpv <文件>` | 480p 30fps 保持 30fps，硬解可用时 CPU 低于 40% |
+| RetroArch | `keynux-launch retroarch` | 菜单可导航，游戏 60fps |
+| Wine (FEX/box86) | `KEYNUX_PROFILE=wine keynux-launch wine <程序>` | 能进入窗口，操作可响应 |
+| X11 工具 | `DISPLAY=:0 xterm` | 窗口进入标签管理 |
+
+内存判定：`free -m` 中可用内存保持在 80MB 以上；低于该值时换用更轻的替代程序或调整画像。
+
+## L5 稳定性与功耗
+
+| 项目 | 方法 | 通过标准 |
+| --- | --- | --- |
+| 8 小时长跑 | 脚本循环切标签、开关键盘、开关启动器 | 无崩溃，RSS 增长小于 5MB |
+| 文件描述符 | 统计 `/proc/<合成器 pid>/fd` 条目数，长跑前后对比 | 增长不超过 5 |
+| 空闲功耗 | `cat /sys/class/power_supply/*/power_now` | 1.5W 以内 |
+| 满载功耗 | 播放 480p 视频 + 浏览器 | 4W 以内 |
+| 温度 | `cat /sys/class/thermal/thermal_zone*/temp` | 长时间运行低于 75°C |
+| 反复重启 | 连续开关机 20 次 | 每次都能进入合成器 |
+
+长跑脚本可以直接复用 IPC：
+
+```sh
+for i in $(seq 1 500); do
+  keynuxctl tab.next >/dev/null
+  keynuxctl kb.toggle >/dev/null
+  keynuxctl launcher.toggle >/dev/null
+  keynuxctl launcher.toggle >/dev/null
+done
+```
+
+## 缺陷记录
+
+每条缺陷包含六项，便于在无设备的机器上复现：
+
+1. 复现步骤（按键序列或 `keynuxctl` 命令）。
+2. 期望结果与实际结果。
+3. `keynuxctl state` 快照。
+4. 合成器日志片段（`keynux-wm -d` 输出）。
+5. 环境：机型、DTB 名、内核版本（`uname -r`）、渲染器（`WLR_RENDERER`）。
+6. 首次出现该问题的提交。
+
+阻断发布的问题包括：合成器崩溃、输入失效、会话无法退出、内存持续增长、内屏显示失败。

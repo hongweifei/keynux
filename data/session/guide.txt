@@ -1,0 +1,112 @@
+Keynux 操作指引
+
+一、游戏库
+  打开方式：
+    - 桌面窗口数为零时按 X。
+    - 启动器打开时按 X，在应用列表与游戏库之间切换。
+    - keynuxctl launcher.games
+    - keynuxctl launcher.apps
+
+  运行行为：
+    - 扫描 /roms 与 /home/keynux/roms，按扩展名选择 libretro 核心。
+    - 卡片副标题显示系统与核心状态；核心未安装时条目仍然显示，启动操作会给出提示。
+    - A 启动当前游戏，B 返回桌面，L1/R1 翻页。
+    - RetroArch 退出后自动返回游戏库。
+
+  配置：
+    /etc/keynux/keynux.conf 中设置 game_dirs 与 core_dir。
+    keynuxctl launcher.reload 重新扫描 ROM 与核心。
+
+二、游戏模式
+  进入方式：
+    - 应用请求全屏时自动进入。
+    - 桌面中按住 L1 再按 R1，当前窗口进入游戏模式。
+    - keynuxctl game.enter
+    - keynuxctl game.toggle
+
+  游戏模式行为：
+    - 顶栏、标签栏、启动器与窗口边框全部隐藏。
+    - 游戏窗口从输出左上角覆盖整个屏幕。
+    - 手柄、键盘与鼠标事件交由游戏处理。
+    - L1、Select 组合键由应用接收。
+    - 单层全屏画面在条件满足时由 DRM 直接扫描输出，合成器保持旁路。
+    - 游戏所在输出进入直通，另一输出继续显示桌面。
+
+  退出方式：
+    - 按住 L1 和 R1，再按 Menu。
+    - keynuxctl game.exit
+    - 应用退出全屏时自动退出。
+
+三、桌面组合键
+  L1 + 左/上      切换到上一标签
+  L1 + 右/下      切换到下一标签
+  L1 + A          关闭当前窗口
+  L1 + Y          打开或关闭启动器
+  X（首页无窗口）  打开游戏库
+  X（启动器）      切换应用列表与游戏库
+  L1 + X          切换缩放模式
+  L1 + B          切换标签布局与独占布局
+  L1 + Start      打开或关闭屏幕键盘
+  L1 + Menu       结束桌面会话
+  Select + Start  打开或关闭屏幕键盘
+  Select + 方向键 移动指针
+  Select + A      鼠标左键单击
+  R3              锁定或解锁指针模式
+  单独 Select     短时指针模式，R1 执行点击
+  启动器“设置”   调整布局、缩放、指针参数与按键交换，修改自动保存
+
+四、常用命令
+  keynuxctl state
+  keynuxctl settings.open
+  keynuxctl settings.close
+  keynuxctl game.enter
+  keynuxctl game.exit
+  keynuxctl launcher.games
+  keynuxctl launcher.apps
+  keynuxctl view.launch "foot -F"
+  keynux-net status
+  keynux-bt status
+
+五、验证游戏直通
+  keynuxctl state 中应出现：
+    "game":{"active":true,...}
+    "tabs":[{"fullscreen":true,...}]
+    "outputs":[{"game":true,...}]
+
+  画面应满足：
+    - 顶栏与标签栏隐藏。
+    - 窗口内容对齐输出左上角，覆盖 640x480 或 1280x720 的全部区域。
+    - 游戏隐藏光标时，光标保持不可见。
+
+六、直通扫描说明
+  以下情况会使合成器重新参与合成，直通扫描暂时回退：
+    - 游戏画面上出现通知、弹窗或屏幕键盘。
+    - 游戏窗口包含多层缓冲，例如弹出菜单或半透明图层。
+    - 游戏使用窗口模式，或窗口保留边框与桌面层。
+  以上情况均按正常回退处理，画面保持连续。
+
+七、故障排查
+  游戏保持窗口模式：
+    确认应用已请求全屏，或按 L1+R1 进入游戏模式。
+  按键由桌面接收：
+    确认 keynuxctl state 中 game.active 为 true。
+  桌面组合键未退出游戏：
+    按 L1+R1+Menu，或通过 SSH 执行 keynuxctl game.exit。
+  外接屏正常、内屏显示异常：
+    用 keynuxctl state 查看两个输出的 width/height 与 game 字段。
+
+八、机型与系统更新
+  机型：
+    keynuxctl state 的 device 字段给出 id、name、width、height 与摇杆标记。
+    描述文件位于 /etc/keynux/devices/*.conf，系统配置与用户配置可以覆盖默认值。
+    调试时可用 KEYNUX_DEVICE=rg35xx-h 指定机型。
+
+  更新：
+    keynux-update status
+    keynux-update check /path/to/bundle
+    sudo keynux-update apply --dry-run /path/to/bundle
+    sudo keynux-update apply --yes /path/to/bundle
+    sudo keynux-update rollback
+
+  更新前确认电量高于 20%，/var 至少有 512MiB 可用空间，
+  并在 /var/cache/pacman/pkg 中保留当前版本包；条件不满足时命令会终止更新。

@@ -1,0 +1,9 @@
+# Keynux 离线更新清单示例。SHA-256 由 sha256sum 计算。
+format = 1
+version = 0.4.0
+channel = stable
+devices = rg35xx-h rg35xx-plus rg35xx-sp rg35xx-2024
+package = keynux-wm 0.4.0-1 aarch64 keynux-wm-0.4.0-1-aarch64.pkg.tar.zst 0000000000000000000000000000000000000000000000000000000000000000
+package = keynux-session 0.4.0-1 any keynux-session-0.4.0-1-any.pkg.tar.zst 0000000000000000000000000000000000000000000000000000000000000000
+package = keynux-system 0.4.0-1 any keynux-system-0.4.0-1-any.pkg.tar.zst 0000000000000000000000000000000000000000000000000000000000000000
+package = keynux-meta 0.4.0-1 any keynux-meta-0.4.0-1-any.pkg.tar.zst 0000000000000000000000000000000000000000000000000000000000000000

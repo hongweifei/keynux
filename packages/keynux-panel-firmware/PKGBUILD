@@ -1,0 +1,25 @@
+# 面板初始化数据：panel-mipi 通用驱动从 /usr/lib/firmware/panels/<compatible>.panel 读取。
+# 数据取自 ROCKNIX 的 extra-firmware/panels（mainline panel-mipi 方案）。
+# 这些二进制块由厂商面板初始化序列整理而来，Keynux 未获得独立再分发授权；
+# 本包仅用于本地构建与真机验证，对外分发前需自行确认许可。
+
+pkgname=keynux-panel-firmware
+pkgver=20261129
+pkgrel=1
+pkgdesc="H700 掌机 LCD 面板初始化数据（panel-mipi 固件）"
+arch=('any')
+url="https://keynux.invalid"
+license=('custom')
+options=('!strip')
+
+source=('anbernic,rg35xx-plus-panel.panel'
+        'anbernic,rg35xx-plus-rev6-panel.panel'
+        'anbernic,rg35xx-sp-v2-panel.panel')
+sha256sums=('9aaee6fe776a45cc83596bc8df76184c2f3fba8be1b551b2b8224b5bc347afaa'
+            'f7d3f0cd98be93c95e2af2361f8f309871ae6aea4f9374c1843ac1ca35a7f699'
+            '2251794f1454376faac2c50438a517c1ef76501509b6f4d505a2c5d64bcf6e4f')
+
+package() {
+  install -d "$pkgdir/usr/lib/firmware/panels"
+  install -m644 "$srcdir"/*.panel "$pkgdir/usr/lib/firmware/panels/"
+}

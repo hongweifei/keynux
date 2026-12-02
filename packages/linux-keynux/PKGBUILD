@@ -1,0 +1,120 @@
+# H700 内核包：Linux 7.2 + ROCKNIX 显示补丁 + Keynux 面板设备树。
+#
+# 交叉编译：
+#   CROSS_COMPILE=aarch64-linux-gnu- makepkg -A
+# 原生编译（aarch64 Arch）不设置 CROSS_COMPILE。
+#
+# 产物安装 /boot/Image、/boot/dtbs/allwinner/*.dtb 与 /usr/lib/modules/<ver>/。
+# 面板初始化数据通过 CONFIG_EXTRA_FIRMWARE 内嵌进内核镜像，
+# 同时由 keynux-panel-firmware 安装到 /usr/lib/firmware 供更新。
+
+pkgname=linux-keynux
+pkgver=7.2
+pkgrel=1
+pkgdesc="Keynux H700 内核（Linux 7.2 + DE33/TCON/panel-mipi 补丁）"
+arch=('aarch64')
+url="https://keynux.invalid"
+license=('GPL-2.0-only' 'custom')
+depends=('kmod')
+makedepends=('bc' 'cpio' 'gettext' 'libelf' 'openssl' 'perl' 'python' 'tar' 'xz' 'zstd')
+options=('!strip' '!debug')
+
+_linux_ver=7.2
+_srcname=linux-${_linux_ver}
+_kernel_release=${_linux_ver}.0
+
+source=("https://mirrors.tuna.tsinghua.edu.cn/kernel/v7.x/${_srcname}.tar.xz"
+        config.aarch64
+        0002-rg35xx-enable-HDMI-LCD.patch
+        0003-Update-sun8i_tcon_top.c.patch
+        0110-v2_20250226_kikuchan98_drm_panel_add_generic_mipi_panel_driver.patch
+        0111-rg35xx-2024-use-panel-mipi-dpi-spi-driver.patch
+        0155-sun4i-set-rgb-connector-as-DSI.patch
+        sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dts
+        sun50i-h700-anbernic-rg35xx-h-rev6-panel.dts
+        sun50i-h700-anbernic-rg35xx-plus-rev6-panel.dts
+        sun50i-h700-anbernic-rg35xx-sp-v2-panel.dts
+        anbernic,rg35xx-plus-panel.panel
+        anbernic,rg35xx-plus-rev6-panel.panel
+        anbernic,rg35xx-sp-v2-panel.panel)
+
+sha256sums=('f9fef3d14c0df53819026f4be74459835c2a0b0dcbf5b5bbd9ea19f0829402b3'
+            '7b7274aebb5e7d252ea29c9e49ec339a9434b712bc338f02d8abbcdeb3230f6d'
+            '3c368ef17a3632532da37c8a126fb82cdd6b21b83333abf2094914cce37a83db'
+            '4ae3ed690275570d8f3f67342140d60672f961d626b57dd092d2bbdc8a5273ec'
+            '0ead7c3b9ba5d316b33af6a1d05f67a16c3d636040df34275fdb6ddc4945cfa6'
+            'c90f475998b0ec0312f65ffbf8c818904686b997c1895247dfe5bcaf9eccac66'
+            'd12bc0295b2fe954fe9d91646f68a6eb0483c36500543458610b6336717e98ef'
+            'dc84f162958887df68840da548b2585039e991065e5cb60ff0dff42539138de6'
+            'fe10bbaf2ff4c236f1d920994d5ce30e05fb1f33a44c41773b951ce382b6a526'
+            '5a6e1962c571deba5fa436c98a1814467337365fc69fbd9f0e33a03063a4011d'
+            'cd4f99b3855f495cf2c4aa7109b535e367578997250cc907e46e2411f0c0971e'
+            '9aaee6fe776a45cc83596bc8df76184c2f3fba8be1b551b2b8224b5bc347afaa'
+            'f7d3f0cd98be93c95e2af2361f8f309871ae6aea4f9374c1843ac1ca35a7f699'
+            '2251794f1454376faac2c50438a517c1ef76501509b6f4d505a2c5d64bcf6e4f')
+
+prepare() {
+  cd "$_srcname"
+
+  # 0002 的一处 hunk 基于较旧源码，需要 fuzz 3；其余补丁按行应用。
+  patch -p1 -F3 --no-backup-if-mismatch -i "$srcdir/0002-rg35xx-enable-HDMI-LCD.patch"
+  patch -p1 -F0 --no-backup-if-mismatch -i "$srcdir/0003-Update-sun8i_tcon_top.c.patch"
+  patch -p1 -F2 --no-backup-if-mismatch -i "$srcdir/0110-v2_20250226_kikuchan98_drm_panel_add_generic_mipi_panel_driver.patch"
+  patch -p1 -F0 --no-backup-if-mismatch -i "$srcdir/0111-rg35xx-2024-use-panel-mipi-dpi-spi-driver.patch"
+  patch -p1 -F0 --no-backup-if-mismatch -i "$srcdir/0155-sun4i-set-rgb-connector-as-DSI.patch"
+
+  # rev6 新 PCB 与 SP v2 面板变体：复用主线基础 DTS，仅覆盖 &panel compatible。
+  local dts
+  for dts in "$srcdir"/*.dts; do
+    install -Dm644 "$dts" "arch/arm64/boot/dts/allwinner/$(basename "$dts")"
+  done
+
+  # CONFIG_EXTRA_FIRMWARE 在内核镜像内嵌入面板数据，rootfs 挂载前即可点亮。
+  install -d firmware/panels
+  install -m644 "$srcdir"/anbernic,rg35xx-plus-panel.panel firmware/panels/
+  install -m644 "$srcdir"/anbernic,rg35xx-plus-rev6-panel.panel firmware/panels/
+  install -m644 "$srcdir"/anbernic,rg35xx-sp-v2-panel.panel firmware/panels/
+
+  local dtb makefile=arch/arm64/boot/dts/allwinner/Makefile
+  for dtb in sun50i-h700-anbernic-rg35xx-2024-rev6-panel \
+             sun50i-h700-anbernic-rg35xx-h-rev6-panel \
+             sun50i-h700-anbernic-rg35xx-plus-rev6-panel \
+             sun50i-h700-anbernic-rg35xx-sp-v2-panel; do
+    grep -q "${dtb}.dtb" "$makefile" ||
+      sed -i "/rg35xx-sp\.dtb/a dtb-\$(CONFIG_ARCH_SUNXI) += ${dtb}.dtb" "$makefile"
+  done
+}
+
+build() {
+  local cross=${CROSS_COMPILE:-}
+  local make_opts=(ARCH=arm64 CROSS_COMPILE="$cross" O="$srcdir/kbuild")
+
+  mkdir -p "$srcdir/kbuild"
+  cp "$srcdir/config.aarch64" "$srcdir/kbuild/.config"
+  make -C "$_srcname" "${make_opts[@]}" olddefconfig
+  make -C "$_srcname" "${make_opts[@]}" -j"$(nproc)" Image modules dtbs
+}
+
+package() {
+  local cross=${CROSS_COMPILE:-}
+  local make_opts=(ARCH=arm64 CROSS_COMPILE="$cross" O="$srcdir/kbuild")
+
+  install -Dm644 "$srcdir/kbuild/arch/arm64/boot/Image" "$pkgdir/boot/Image"
+  install -Dm644 "$srcdir/kbuild/.config" "$pkgdir/boot/config-keynux"
+  install -Dm644 "$srcdir/kbuild/System.map" "$pkgdir/boot/System.map-keynux"
+
+  make -C "$_srcname" "${make_opts[@]}" INSTALL_MOD_PATH="$pkgdir/usr" modules_install
+
+  if [ "$_kernel_release" != "$(make -s -C "$_srcname" "${make_opts[@]}" kernelrelease)" ]; then
+    error "内核版本与 PKGBUILD 预期不符"
+  fi
+
+  local dtb
+  for dtb in "$srcdir"/kbuild/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-*.dtb; do
+    install -Dm644 "$dtb" "$pkgdir/boot/dtbs/allwinner/$(basename "$dtb")"
+  done
+
+  rm -f "$pkgdir/usr/lib/modules/$_kernel_release/build" \
+        "$pkgdir/usr/lib/modules/$_kernel_release/source"
+  depmod -b "$pkgdir/usr" "$_kernel_release"
+}

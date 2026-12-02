@@ -1,0 +1,32 @@
+# 固定版本的 wlroots，避免上游 minor 升级破坏合成器 ABI。
+pkgname=wlroots-0.20
+pkgver=0.20.2
+pkgrel=1
+pkgdesc="模块化 Wayland 合成器库（Keynux 固定 0.20 分支）"
+arch=('aarch64' 'x86_64')
+url="https://gitlab.freedesktop.org/wlroots/wlroots"
+license=('MIT')
+depends=('lcms2' 'libdisplay-info' 'libdrm' 'libglvnd' 'libinput'
+         'libliftoff' 'libxkbcommon' 'mesa' 'pixman' 'seatd' 'wayland')
+makedepends=('hwdata' 'meson' 'ninja' 'wayland-protocols' 'xcb-util-wm'
+             'xcb-util-renderutil' 'xorg-xwayland')
+provides=("wlroots=$pkgver")
+conflicts=('wlroots')
+options=('!strip')
+source=("https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/$pkgver/wlroots-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  arch-meson "wlroots-$pkgver" build \
+    -Dexamples=false \
+    -Dxwayland=enabled \
+    -Dbuildtype=release
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  # wlroots 0.20 的公共头文件引用构建期生成的协议头，随开发包一并安装。
+  install -d "$pkgdir/usr/include/wlroots-0.20"
+  install -m644 build/protocol/*-protocol.h "$pkgdir/usr/include/wlroots-0.20/"
+}

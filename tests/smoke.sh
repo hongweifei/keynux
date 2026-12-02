@@ -1,0 +1,242 @@
+#!/bin/sh
+# Keynux 无头冒烟测试：在无显示设备的环境验证窗口、标签、启动器、
+# 屏幕键盘、缩放、截屏与退出流程。任何一项失败即以非零状态结束。
+#
+# 前提：build/keynux-wm 与 build/keynuxctl 已构建，foot 已安装。
+# 可选：wvkbd 可执行文件，缺失时跳过屏幕键盘用例。
+#
+# 用法：
+#   tests/smoke.sh
+#   WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+BUILD=${KEYNUX_BUILD:-"$ROOT/build"}
+WM="$BUILD/keynux-wm"
+CTL="$BUILD/keynuxctl"
+FOOT=$(command -v foot || true)
+WVKBD=${WVKBD:-$(command -v wvkbd-mobintl || command -v wvkbd || true)}
+
+[ -x "$WM" ] || { echo "缺少 $WM，请先构建"; exit 2; }
+[ -x "$CTL" ] || { echo "缺少 $CTL，请先构建"; exit 2; }
+[ -n "$FOOT" ] || { echo "缺少 foot"; exit 2; }
+
+RUNTIME=$(mktemp -d /tmp/keynux-smoke.XXXXXX)
+HOME="$RUNTIME/home"
+export HOME
+mkdir -p "$HOME"
+LOG="$RUNTIME/wm.log"
+CONF="$RUNTIME/keynux.conf"
+SOCKET="$RUNTIME/keynux-wayland-0.sock"
+
+PASS=0
+FAIL=0
+WM_PID=""
+APP_PIDS=""
+
+cleanup() {
+	for pid in $APP_PIDS; do kill "$pid" 2>/dev/null || true; done
+	if [ -n "$WM_PID" ]; then kill "$WM_PID" 2>/dev/null || true; fi
+	rm -rf "$RUNTIME"
+}
+trap cleanup EXIT INT TERM
+
+ok() { PASS=$((PASS + 1)); printf '  ok  %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; }
+check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 $3，实际 $2）"; fi; }
+
+ctl() {
+	KEYNUX_SOCKET="$SOCKET" "$CTL" "$@" 2>/dev/null
+}
+
+state_field() {
+	# 从状态 JSON 中取单个数值字段
+	ctl state | sed -n "s/.*\"$1\":\([0-9-]*\).*/\1/p"
+}
+
+state_active() {
+	# 活动标签序号位于顶层 "active":N 后紧跟 "tabs"，与标签内部字段区分
+	ctl state | sed -n 's/.*"active":\([0-9-]*\),.*/\1/p'
+}
+
+state_launcher() {
+	# 从 "launcher":{...} 中取字段，避免与顶层的同名字段混淆
+	ctl state | sed -n "s/.*\"launcher\":{[^}]*\"$1\":\([^,}]*\).*/\1/p"
+}
+
+state_settings() {
+	# 从 "settings":{...} 中取字段
+	ctl state | sed -n "s/.*\"settings\":{[^}]*\"$1\":\([^,}]*\).*/\1/p"
+}
+
+state_layout() {
+	ctl state | sed -n 's/.*"layout":"\([a-z]*\)".*/\1/p'
+}
+
+state_device() {
+	ctl state | sed -n "s/.*\"device\":{[^}]*\"$1\":\([^,}]*\).*/\1/p" |
+		tr -d '"'
+}
+
+wait_socket() {
+	i=0
+	while [ $i -lt 50 ]; do
+		if [ -S "$SOCKET" ]; then
+			ok "IPC 套接字就绪"
+			return 0
+		fi
+		i=$((i + 1))
+		sleep 0.1
+	done
+	bad "IPC 套接字就绪"
+	return 1
+}
+
+wait_views() {
+	# wait_views <期望标签数> <描述>，每 100ms 重新读取状态，最多 5 秒
+	want=$1
+	label=$2
+	i=0
+	while [ $i -lt 50 ]; do
+		if [ "$(state_field views)" = "$want" ]; then
+			ok "$label"
+			return 0
+		fi
+		i=$((i + 1))
+		sleep 0.1
+	done
+	bad "$label（当前 $(state_field views) 个标签）"
+	return 1
+}
+
+start_app() {
+	WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR="$RUNTIME" "$FOOT" -a "$1" \
+		>"$RUNTIME/$1.log" 2>&1 &
+	APP_PIDS="$APP_PIDS $!"
+}
+
+cat > "$CONF" <<EOF
+terminal = foot
+osk_command = ${WVKBD:+$WVKBD -L 100}
+layout_mode = tabbed
+scale_mode = native
+EOF
+
+echo "== 启动合成器（无头 + pixman）"
+export KEYNUX_DEVICE=rg35xx-h
+if [ -d "$ROOT/data/devices" ]; then
+	export KEYNUX_DEVICE_DIR="$ROOT/data/devices"
+fi
+XDG_RUNTIME_DIR="$RUNTIME" WLR_RENDERER=pixman "$WM" -H -d -c "$CONF" \
+	>"$LOG" 2>&1 &
+WM_PID=$!
+
+wait_socket || { echo "--- 日志尾部"; tail -20 "$LOG"; exit 1; }
+
+echo "== 窗口与标签"
+check "初始标签数为 0" "$(state_field views)" "0"
+check "状态 tabBar 为布尔值" \
+	"$(ctl state | sed -n 's/.*"tabBar":\([^,]*\).*/\1/p')" "true"
+
+echo "== 机型"
+check "机型 id 为 rg35xx-h" "$(state_device id)" "rg35xx-h"
+check "机型名称为 RG35XX H" "$(state_device name)" "Anbernic RG35XX H"
+check "机型宽度为 640" "$(state_device width)" "640"
+check "机型标记摇杆" "$(state_device stick)" "true"
+
+start_app smokeA
+wait_views 1 "第一个窗口映射"
+check "第一个窗口成为活动标签" "$(state_active)" "0"
+
+start_app smokeB
+wait_views 2 "第二个窗口映射"
+check "新窗口成为活动标签" "$(state_active)" "1"
+
+ctl tab.next >/dev/null
+check "tab.next 循环到第一个标签" "$(state_active)" "0"
+
+ctl tab.activate 1 >/dev/null
+check "tab.activate 指定标签" "$(state_active)" "1"
+
+echo "== 启动器与提示"
+ctl launcher.toggle >/dev/null
+check "启动器打开后合成器存活" "$(state_field views)" "2"
+ctl ui.key right >/dev/null
+check "实体键盘右移启动器焦点" "$(state_launcher focus)" "1"
+ctl ui.key b >/dev/null
+check "实体键盘 B 关闭启动器" "$(state_launcher open)" "false"
+check "关闭启动器后窗口数不变" "$(state_field views)" "2"
+
+echo "== 设置中心"
+ctl settings.open >/dev/null
+check "设置中心已打开" "$(state_settings open)" "true"
+ctl ui.key a >/dev/null
+check "设置中心切换窗口布局" "$(state_layout)" "kiosk"
+ctl ui.key a >/dev/null
+check "设置中心恢复窗口布局" "$(state_layout)" "tabbed"
+ctl ui.key down >/dev/null
+ctl ui.key down >/dev/null
+ctl ui.key right >/dev/null
+check "设置中心调整指针死区" "$(grep -c 'pointer_deadzone = 0.160' "$HOME/.config/keynux/keynux.conf" || true)" "1"
+ctl ui.key b >/dev/null
+check "设置中心返回启动器" "$(state_settings open)" "false"
+check "设置中心返回后启动器可见" "$(state_launcher open)" "true"
+ctl launcher.toggle >/dev/null
+
+echo "== 屏幕键盘"
+if [ -n "$WVKBD" ]; then
+	ctl kb.toggle >/dev/null
+	sleep 1
+	check "屏幕键盘已启动" "$(ctl state | sed -n 's/.*"osk":\(true\|false\).*/\1/p')" "true"
+	ctl kb.hide >/dev/null
+	sleep 0.5
+	check "屏幕键盘已收起" "$(ctl state | sed -n 's/.*"osk":\(true\|false\).*/\1/p')" "false"
+else
+	echo "  跳过：未找到 wvkbd"
+fi
+
+echo "== 缩放"
+ctl zoom.set fit >/dev/null
+MODE=$(ctl state | sed -n 's/.*"zoom":"\([a-z]*\)".*/\1/p' | head -1)
+case "$MODE" in
+fit|native) ok "zoom.set fit 生效或按渲染器能力回退（$MODE）" ;;
+*) bad "zoom.set fit 返回异常模式（$MODE）" ;;
+esac
+
+echo "== 截屏"
+SHOT="$RUNTIME/shot\"quote.ppm"
+ctl screenshot "$SHOT" >/dev/null
+check "截图路径含双引号仍生成文件" \
+	"$(test -s "$SHOT" && echo yes || echo no)" "yes"
+
+echo "== 关闭与退出"
+ctl tab.close >/dev/null
+check "关闭一个标签后剩 1 个" "$(state_field views)" "1"
+ctl tab.close >/dev/null
+check "关闭全部标签" "$(state_field views)" "0"
+
+ctl "view.launch" "exec /usr/bin/foot" >/dev/null
+wait_views 1 "view.launch 启动新窗口"
+
+ctl session.quit >/dev/null
+i=0
+while [ $i -lt 30 ] && kill -0 "$WM_PID" 2>/dev/null; do
+	i=$((i + 1))
+	sleep 0.1
+done
+if kill -0 "$WM_PID" 2>/dev/null; then
+	bad "session.quit 后合成器退出"
+else
+	WM_PID=""
+	ok "session.quit 后合成器退出"
+fi
+
+if grep -qE "Assertion|Segmentation fault" "$LOG"; then
+	bad "日志无断言与段错误"
+	grep -nE "Assertion|Segmentation fault" "$LOG" | head -5
+else
+	ok "日志无断言与段错误"
+fi
+
+printf '\n通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
