@@ -1,0 +1,24 @@
+# PortMaster 集成包：只提供启动器与官方发行包下载器，游戏移植运行库按需下载。
+pkgname=portmaster
+pkgver=2026.11.17
+pkgrel=1
+pkgdesc="PortMaster 游戏移植管理器（首次安装时下载官方发行包）"
+arch=('any')
+url="https://portmaster.games/"
+license=('MIT')
+depends=('python' 'bash' 'sdl2' 'sdl2_image' 'sdl2_ttf' 'sdl2_mixer'
+         'ca-certificates')
+source=()
+install=portmaster.install
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/games/keynux-portmaster" \
+    "$pkgdir/usr/bin/keynux-portmaster"
+  install -Dm755 "$KEYNUX_SRC/data/games/portmaster-install.py" \
+    "$pkgdir/usr/lib/keynux/portmaster-install.py"
+  install -Dm644 "$KEYNUX_SRC/data/games/portmaster.desktop" \
+    "$pkgdir/usr/share/applications/portmaster.desktop"
+  install -Dm644 "$KEYNUX_SRC/data/session/profiles/keynux-portmaster.conf" \
+    "$pkgdir/etc/keynux/profiles/keynux-portmaster.conf"
+}

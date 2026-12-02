@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OldBits Hub
+Name[zh_CN]=OldBits Hub
+Comment=Native Xbox and PlayStation 2 game ports for ARM handhelds
+Comment[zh_CN]=在 ARM 掌机上安装与启动原生重编译的 Xbox 与 PS2 游戏
+Exec=keynux-oldbits
+Terminal=false
+Categories=Game;
+X-Keynux-Profile=keynux-oldbits

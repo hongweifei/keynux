@@ -1,0 +1,10 @@
+post_install() {
+  install -d -o keynux -g keynux /roms/ports
+  if python3 /usr/lib/keynux/portmaster-install.py /roms/ports/PortMaster; then
+    chown -R keynux:keynux /roms/ports/PortMaster
+  fi
+}
+
+post_upgrade() {
+  post_install
+}

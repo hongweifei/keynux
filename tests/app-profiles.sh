@@ -54,6 +54,12 @@ check "Moonlight Qt 后端" \
 check "Moonlight SDL 后端" \
 	"$(KEYNUX_PROFILE_DIR="$PROFILE_DIR" KEYNUX_PROFILE=moonlight \
 		"$LAUNCH" sh -c 'printf "%s" "$SDL_VIDEODRIVER"')" "wayland"
+check "PortMaster SDL 后端" \
+	"$(KEYNUX_PROFILE_DIR="$PROFILE_DIR" KEYNUX_PROFILE=keynux-portmaster \
+		"$LAUNCH" sh -c 'printf "%s" "$SDL_VIDEODRIVER"')" "wayland"
+check "OldBits Hub SDL 后端" \
+	"$(KEYNUX_PROFILE_DIR="$PROFILE_DIR" KEYNUX_PROFILE=keynux-oldbits \
+		"$LAUNCH" sh -c 'printf "%s" "$SDL_VIDEODRIVER"')" "wayland"
 check "版本化命令回退主画像" \
 	"$(KEYNUX_PROFILE_DIR="$PROFILE_DIR" KEYNUX_PROFILE=gimp-2.10 \
 		"$LAUNCH" sh -c 'printf "%s" "$GDK_DPI_SCALE"')" "1.0"

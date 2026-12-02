@@ -217,7 +217,8 @@ remove_optional_features() {
   log "移除基础镜像中的可选功能"
   local package
   local present=()
-  for package in moonlight-qt tailscale easytier easytier-core easytier-cli; do
+  for package in moonlight-qt tailscale easytier easytier-core easytier-cli \
+      portmaster oldbits-hub; do
     if arch-chroot "$ROOT" pacman -Q "$package" >/dev/null 2>&1; then
       present+=("$package")
     fi
@@ -226,6 +227,11 @@ remove_optional_features() {
     # 旧 rootfs 中的 keynux-network 仍依赖这些包；先忽略依赖移除，
     # 随后 build_packages 会安装不再依赖可选功能的版本。
     arch-chroot "$ROOT" pacman -Rdd --noconfirm "${present[@]}"
+  fi
+  # 构建根文件系统不应携带用户按需下载的游戏移植运行库。
+  if [ -d "$ROOT/roms" ] && [ ! -L "$ROOT/roms" ]; then
+    rm -rf "$ROOT/roms/ports/PortMaster" "$ROOT/roms/ports/oldbits-hub"
+    rm -f "$ROOT/roms/ports/OldBits Hub.sh"
   fi
 }
 
@@ -249,6 +255,7 @@ set -euo pipefail
 export KEYNUX_SRC=/home/keynux/keynux
 chown -R keynux:keynux /home/keynux/keynux
 cd /home/keynux/keynux/packages
+install -d /var/lib/keynux/repo
 for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-cli keynux-system keynux-pkg keynux-panel-firmware keynux-meta; do
   if [ "${KEYNUX_SKIP_INSTALLED:-0}" = 1 ] && pacman -Q "$pkg" >/dev/null 2>&1; then
     echo "已安装 $pkg，跳过"
@@ -258,6 +265,16 @@ for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keyn
   su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -f --noconfirm"
   package_file=$(ls -1 "$pkg"/"$pkg"-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -n1)
   pacman -U --noconfirm "$package_file"
+done
+# 可选功能只进入本地仓库，不安装进基础镜像；应用管理安装时再由 pacman 取包。
+for pkg in portmaster oldbits-hub; do
+  rm -f "$pkg"/"$pkg"-*.pkg.tar.*
+  su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -f --noconfirm"
+  package_file=$(ls -1 "$pkg"/"$pkg"-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -n1)
+  [ -n "$package_file" ] || { echo "未生成 $pkg 包" >&2; exit 1; }
+  install -m644 "$package_file" "/var/lib/keynux/repo/${package_file##*/}"
+  repo-add /var/lib/keynux/repo/keynux.db.tar.gz \
+    "/var/lib/keynux/repo/${package_file##*/}"
 done
 INNER
   arch-chroot "$ROOT" env KEYNUX_SKIP_INSTALLED="${KEYNUX_SKIP_INSTALLED:-0}" bash /home/keynux/keynux/build.sh
@@ -292,7 +309,17 @@ configure_system() {
     "$ROOT/etc/fonts/conf.d/99-keynux-fonts.conf"
   boot_write_fstab "$ROOT" "$PLATFORM_BOOT_LABEL" ||
     die "写入启动分区挂载配置失败"
+  # 可选功能放在本地仓库，应用管理按需安装，基础镜像不预装。
+  if ! grep -q '^\[keynux\]$' "$ROOT/etc/pacman.conf"; then
+    cat >> "$ROOT/etc/pacman.conf" <<'EOF'
+
+[keynux]
+SigLevel = Optional TrustAll
+Server = file:///var/lib/keynux/repo
+EOF
+  fi
   arch-chroot "$ROOT" bash -c "
+    pacman -Sy --noconfirm
     ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
     sed -i 's/^#zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen
     sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen

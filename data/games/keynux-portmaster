@@ -1,0 +1,15 @@
+#!/bin/sh
+# PortMaster 启动器：首次运行时下载官方发行包，随后直接启动。
+set -eu
+
+PORTS_DIR=${KEYNUX_PORTS_DIR:-/roms/ports}
+PM_DIR=$PORTS_DIR/PortMaster
+
+if [ ! -x "$PM_DIR/PortMaster.sh" ]; then
+	install -d "$PORTS_DIR" 2>/dev/null ||
+		sudo -n install -d -o "$(id -u)" -g "$(id -g)" "$PORTS_DIR"
+	python3 /usr/lib/keynux/portmaster-install.py "$PM_DIR"
+fi
+
+export PM_CUR_TTY=${PM_CUR_TTY:-/dev/tty0}
+exec "$PM_DIR/PortMaster.sh" "$@"

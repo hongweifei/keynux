@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PortMaster
+Name[zh_CN]=PortMaster 游戏移植
+Comment=Manage native game ports on a Linux handheld
+Comment[zh_CN]=安装、更新与启动掌机原生游戏移植
+Exec=keynux-portmaster
+Terminal=false
+Categories=Game;
+X-Keynux-Profile=keynux-portmaster

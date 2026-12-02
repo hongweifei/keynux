@@ -1,0 +1,23 @@
+# OldBits Hub 集成包：只提供启动器与官方发行包下载器，闭源程序按需下载。
+pkgname=oldbits-hub
+pkgver=2026.11.30
+pkgrel=1
+pkgdesc="OldBits Hub 游戏库（首次安装时下载官方发行包）"
+arch=('any')
+url="https://oldbits.net/"
+license=('custom:proprietary')
+depends=('python' 'bash' 'ca-certificates')
+source=()
+install=oldbits-hub.install
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/games/keynux-oldbits" \
+    "$pkgdir/usr/bin/keynux-oldbits"
+  install -Dm755 "$KEYNUX_SRC/data/games/oldbits-install.py" \
+    "$pkgdir/usr/lib/keynux/oldbits-install.py"
+  install -Dm644 "$KEYNUX_SRC/data/games/oldbits-hub.desktop" \
+    "$pkgdir/usr/share/applications/oldbits-hub.desktop"
+  install -Dm644 "$KEYNUX_SRC/data/session/profiles/keynux-oldbits.conf" \
+    "$pkgdir/etc/keynux/profiles/keynux-oldbits.conf"
+}
