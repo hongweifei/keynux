@@ -85,6 +85,7 @@ kx_sources = files(
   'src/ui/ui_overlay.c',
   'src/ui/ui_power.c',
   'src/ui/ui_settings.c',
+  'src/ui/ui_appmgr.c',
 )
 
 kx_link_args = []
@@ -112,6 +113,22 @@ executable(
   c_args: kx_cflags,
   link_args: kx_link_args,
   install: true,
+)
+
+executable(
+  'keynux-pkgd',
+  files('src/pkg/pkgd.c', 'src/pkg/common.c'),
+  include_directories: include_directories('src/pkg'),
+  c_args: ['-D_GNU_SOURCE'],
+  install: false,
+)
+
+executable(
+  'keynux-pkg',
+  files('src/pkg/ctl.c', 'src/pkg/common.c'),
+  include_directories: include_directories('src/pkg'),
+  c_args: ['-D_GNU_SOURCE'],
+  install: false,
 )
 
 executable(

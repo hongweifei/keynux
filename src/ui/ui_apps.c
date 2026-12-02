@@ -164,6 +164,7 @@ void kx_apps_reload(void) {
 	}
 	add_app("终端", terminal, "命令行");
 	add_app("设置", KX_UI_SETTINGS_EXEC, "显示、布局与指针");
+	add_app("应用管理", KX_UI_APPMGR_EXEC, "安装、卸载与更新");
 
 	const char *home = getenv("HOME");
 	char user_dir[512];

@@ -54,7 +54,8 @@ static void ui_flush_cb(lv_display_t *display, const lv_area_t *area,
 static void pointer_read(lv_indev_t *indev, lv_indev_data_t *data) {
 	struct kx_ui *ui = lv_indev_get_user_data(indev);
 	if (ui == NULL || (!ui->launcher_open && !ui->home_visible &&
-			!ui->settings_open && !ui->power_open)) {
+			!ui->settings_open && !ui->appmgr_open &&
+			!ui->power_open)) {
 		data->state = LV_INDEV_STATE_RELEASED;
 		return;
 	}
@@ -91,6 +92,7 @@ static lv_display_t *create_display(struct kx_ui *ui, int width, int height,
 }
 
 static void destroy_ui_surfaces(struct kx_ui *ui) {
+	kx_ui_appmgr_destroy(ui);
 	if (ui->pointer != NULL) {
 		lv_indev_delete(ui->pointer);
 		ui->pointer = NULL;
@@ -251,6 +253,7 @@ void kx_ui_update(struct kx_ui *ui) {
 		/* 输出尺寸变化时重建整个界面层，避免保留旧坐标。 */
 		bool launcher_open = ui->launcher_open;
 		bool settings_open = ui->settings_open;
+		bool appmgr_open = ui->appmgr_open;
 		bool power_open = ui->power_open;
 		destroy_ui_surfaces(ui);
 		ui->width = width;
@@ -260,6 +263,7 @@ void kx_ui_update(struct kx_ui *ui) {
 		select_fonts(ui);
 		ui->launcher_open = launcher_open;
 		ui->settings_open = settings_open;
+		ui->appmgr_open = appmgr_open;
 		ui->power_open = power_open;
 		if (!build_ui(ui)) {
 			return;
@@ -305,6 +309,7 @@ void kx_ui_tick(struct kx_server *server) {
 		if (ui->game_mode) continue;
 		kx_ui_bar_clock(ui);
 		kx_ui_bar_system(ui);
+		kx_ui_appmgr_poll(ui);
 		if (ui->power_open) {
 			uint64_t now = tick_ms();
 			if (now - ui->power_last_ms >= 1000) {
@@ -345,6 +350,7 @@ void kx_ui_set_game_mode(struct kx_ui *ui, bool enabled) {
 	if (enabled) {
 		ui->launcher_open = false;
 		ui->settings_open = false;
+		ui->appmgr_open = false;
 		ui->power_open = false;
 		ui->home_visible = false;
 		ui->pointer_down = false;
@@ -399,7 +405,7 @@ bool kx_ui_captures_keyboard(struct kx_server *server) {
 		return false;
 	}
 	struct kx_ui *ui = output->ui;
-	return ui->launcher_open || ui->settings_open ||
+	return ui->launcher_open || ui->settings_open || ui->appmgr_open ||
 		ui->power_open || ui->home_visible;
 }
 
@@ -414,6 +420,12 @@ void kx_ui_launcher_toggle(struct kx_server *server) {
 	}
 	if (ui->settings_open) {
 		ui->settings_open = false;
+		if (ui->pointer != NULL && ui->group != NULL) {
+			lv_indev_set_group(ui->pointer, ui->group);
+		}
+	}
+	if (ui->appmgr_open) {
+		ui->appmgr_open = false;
 		if (ui->pointer != NULL && ui->group != NULL) {
 			lv_indev_set_group(ui->pointer, ui->group);
 		}
@@ -448,6 +460,12 @@ void kx_ui_launcher_show(struct kx_server *server, bool games) {
 	if (ui->power_open) {
 		ui->power_open = false;
 		ui->power_confirm = -1;
+		if (ui->pointer != NULL && ui->group != NULL) {
+			lv_indev_set_group(ui->pointer, ui->group);
+		}
+	}
+	if (ui->appmgr_open) {
+		ui->appmgr_open = false;
 		if (ui->pointer != NULL && ui->group != NULL) {
 			lv_indev_set_group(ui->pointer, ui->group);
 		}
@@ -524,6 +542,9 @@ bool kx_ui_handle_button(struct kx_server *server, enum kx_btn button,
 	if (ui->power_open) {
 		return kx_ui_power_key(ui, button, pressed);
 	}
+	if (ui->appmgr_open) {
+		return kx_ui_appmgr_key(ui, button, pressed);
+	}
 	if (ui->settings_open) {
 		return kx_ui_settings_key(ui, button, pressed);
 	}
@@ -553,7 +574,7 @@ bool kx_ui_pointer_contains(struct kx_server *server, double x, double y) {
 		return false;
 	}
 	if (!ui->launcher_open && !ui->home_visible && !ui->settings_open &&
-			!ui->power_open) {
+			!ui->appmgr_open && !ui->power_open) {
 		return false;
 	}
 	return x >= output->x && x < output->x + output->width &&

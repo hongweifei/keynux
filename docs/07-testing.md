@@ -19,11 +19,12 @@ ninja -C build
 
 sh -n data/session/keynux-session data/session/keynux-launch \
       data/update/keynux-update tests/smoke.sh tests/device-profiles.sh \
-      tests/update-check.sh
+      tests/update-check.sh tests/package-manager.sh
 bash -n image/build-image.sh
 shellcheck data/session/keynux-session data/session/keynux-launch \
            data/update/keynux-update image/build-image.sh tests/smoke.sh \
-           tests/device-profiles.sh tests/update-check.sh
+           tests/device-profiles.sh tests/update-check.sh \
+           tests/package-manager.sh
 ```
 
 机型描述与更新清单可以独立于合成器验证：
@@ -31,7 +32,10 @@ shellcheck data/session/keynux-session data/session/keynux-launch \
 ```sh
 sh tests/device-profiles.sh   # 字段、设备树源、面板固件、摇杆标记
 sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-run
+sh tests/package-manager.sh   # 清单、安装、卸载、权限拒绝、并发与断连
 ```
+
+`tests/package-manager.sh` 在临时目录编译服务与命令行，用伪造 pacman 维护仓库与已安装集合，不接触宿主系统的包数据库。覆盖 18 项：套接字就绪、初始状态、清单读取、安装落地、卸载移除、核心包拒绝、非清单包拒绝、非法包名、仓库缺失、并发拒绝、慢任务回收、搜索、刷新与断连。
 
 通过标准：编译无警告（`-Dwerror=true` 下构建成功），脚本无 shellcheck error 级问题。`SC2086` 一类的 word splitting 提示按实际风险逐条处理。
 
@@ -43,7 +47,7 @@ sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 ```
 
-覆盖 51 项：
+覆盖 59 项：
 
 | 分组 | 断言 |
 | --- | --- |
@@ -54,6 +58,7 @@ WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 | 标签 | `tab.next` 循环、`tab.activate` 精确切换 |
 | 启动器 | 打开与关闭后合成器存活、标签数不变、方向键移动焦点 |
 | 设置中心 | 打开成功；切换并恢复布局；调整指针死区并写入用户配置；B 返回启动器 |
+| 应用管理 | 打开成功；初始焦点落在首项；B 返回启动器；关闭后启动器可见；设置第 8 行进入并返回设置中心 |
 | 电源 | 伪造 `BAT0` 与 `AC`；读取容量与放电状态；电源菜单开关与焦点；休眠动作记录；刷新后容量、充电与外接电源更新 |
 | 输入法 | `text-input-v3` 管理器就绪；输入法初始未接入、未激活；foot 注册文本输入后 `textInputs >= 1`；候选窗初始为 0；关闭窗口后 `textInputs` 归零，新窗口重新注册 |
 | 屏幕键盘 | `kb.toggle` 后状态为真，`kb.hide` 后为假（无 wvkbd 时跳过这两项） |

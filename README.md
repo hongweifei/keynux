@@ -13,6 +13,7 @@
 | 会话与启动器 | 已实现 | 环境注入、应用画像、systemd 单元 |
 | 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
+| 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、8 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
 | 多机型支持 | 已实现 | 设备树、按键、摇杆有无、面板与指针参数集中到 `data/devices/*.conf`，运行时按机型加载 |
@@ -32,8 +33,9 @@
 7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
 8. **机型描述**：`data/devices/*.conf` 保存设备树、面板、是否带摇杆、默认分辨率与指针参数；启动时先读设备树标识，再应用 profile，最后叠加系统与用户配置。
 9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型，用 pacman 单事务安装；旧包缓存与 `/etc/keynux` 备份支持回退。
-10. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
-11. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
+10. **包管理与应用管理**：`keynux-pkgd` 以 root 运行，向用户组开放的 Unix 套接字提供安装、卸载、搜索与刷新；`keynux-pkg` 是命令行客户端，应用管理页读取同一清单并提交任务。服务只接受合法包名与清单内应用，保护 Keynux 与平台核心包；系统核心更新继续由 `keynux-update` 的离线签名包完成。
+11. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
+12. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
 
 ## 目录结构
 
@@ -43,6 +45,7 @@ src/                合成器与 keynuxctl（C11 + wlroots 0.20）
   input/            Wayland seat、手柄 evdev 后端与按键语义
   shell/            XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
   ui/               LVGL 顶栏、首页、启动器、游戏库、设置中心、电源菜单、字体与 .desktop 扫描
+  pkg/              root 软件包服务、协议与 keynux-pkg 命令行
   ipc/              Unix 套接字服务与 keynuxctl
 include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、systemd 单元
@@ -50,8 +53,10 @@ data/network/       iwd、BlueZ 与 UHID 配置
 data/power/         logind 电源键策略与 polkit 规则
 data/devices/       机型描述：DTB、面板、摇杆、分辨率与指针参数
 data/update/        离线更新命令与 manifest 示例
+data/apps/          应用清单（.app）
+data/pkg/           软件包服务 systemd 单元
 third_party/        LVGL 9.3 源码与 lv_conf.h
-packages/           wlroots-0.20 与 Keynux 包
+packages/           wlroots-0.20、Keynux 组件与 keynux-pkg 包
 image/              aarch64 镜像构建脚本
 docs/               架构、代码组织、输入、窗口模型、构建、兼容性、路线图
 ```
@@ -74,7 +79,7 @@ WAYLAND_DISPLAY=wayland-0 foot &
 ./build/keynuxctl screenshot /tmp/keynux.ppm   # 导出当前画面
 ```
 
-`keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`power.open`、`power.close`、`power.suspend`、`power.reboot`、`power.off`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md` 与 `docs/14-power.md`。
+`keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`apps.open`、`apps.close`、`apps.reload`、`apps.install`、`apps.remove`、`apps.state`、`power.open`、`power.close`、`power.suspend`、`power.reboot`、`power.off`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md`、`docs/14-power.md` 与 `docs/15-package-and-apps.md`。
 
 ## 测试
 
@@ -82,8 +87,11 @@ WAYLAND_DISPLAY=wayland-0 foot &
 # 编译无警告
 meson setup build --buildtype=debug -Dwerror=true && ninja -C build
 
-# 无头冒烟：51 项断言覆盖窗口、标签、机型、启动器、设置中心、电源、输入法、屏幕键盘、缩放、截屏与退出
+# 无头冒烟：59 项断言覆盖窗口、标签、机型、启动器、设置中心、应用管理、电源、输入法、屏幕键盘、缩放、截屏与退出
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
+
+# 软件包服务回归：清单、安装、卸载、权限拒绝、并发与断连
+sh tests/package-manager.sh
 
 # 机型描述与更新清单测试
 sh tests/device-profiles.sh
@@ -117,6 +125,7 @@ sh tests/update-check.sh
 | 实体键盘 Y / F1 | 首页无窗口时打开启动器；启动器打开时关闭 |
 | X（首页无窗口） | 打开游戏库 |
 | 启动器“设置” | 打开设置中心；方向键选行，←/→ 调整，A 切换，B 返回启动器 |
+| 设置第 8 行“应用管理” | 打开应用管理；A 安装/卸载，X 刷新，Y 切换已安装/全部，L1/R1 翻页，B 返回设置 |
 
 完整键码与状态机见 `docs/02-input-and-keys.md`。实体 X/Y 的丝印顺序与内核上报相反，配置项 `swap_xy=true` 已按丝印校正。屏幕键盘以 layer-shell 图层覆盖在应用之上，键盘区域出现时顶栏与启动器入口保持可用。
 
@@ -138,6 +147,7 @@ sh tests/update-check.sh
 | `docs/12-multi-device.md` | 机型描述字段、识别顺序、构建与新增机型 |
 | `docs/13-system-update.md` | 离线签名包、校验、安装、备份与回退 |
 | `docs/14-power.md` | 电池与充电状态、顶栏电量、电源键、合盖休眠、低电量策略与 IPC |
+| `docs/15-package-and-apps.md` | 软件包服务、应用清单、命令行、图形应用管理、权限边界与验收 |
 
 ## 已知边界
 
@@ -145,4 +155,5 @@ sh tests/update-check.sh
 - U-Boot 引导链使用外部提供的 `u-boot-sunxi-with-spl.bin`，镜像脚本保留原引导区内容。
 - 屏幕键盘依赖 `wvkbd`，首次启动前需确认该包可用。
 - 系统更新依赖可写根、pacman 缓存中的旧包与已部署的更新公钥；当前采用单根分区，A/B 分区列入后续规划。
+- 应用管理从 Arch 软件仓库安装应用；Keynux 与平台核心包的升级不走应用管理，只走 `keynux-update` 的离线签名包。首次安装需要可用网络与已同步的 pacman 数据库。
 - 机型描述中的面板与设备树由内核包提供；profile 仅覆盖参数，设备树文件随内核包安装。

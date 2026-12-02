@@ -20,11 +20,13 @@
 #define KX_UI_FONT_HERO_HD 60
 #define KX_UI_MAX_APPS 96
 #define KX_UI_PAGE_SIZE 9
-#define KX_UI_SETTINGS_ROWS 7
+#define KX_UI_SETTINGS_ROWS 8
 #define KX_UI_POWER_ROWS 3
 #define KX_UI_SETTINGS_EXEC "__keynux_settings__"
+#define KX_UI_APPMGR_EXEC "__keynux_appmgr__"
 
 struct kx_ui_surface;
+struct kx_appmgr;
 
 enum kx_launcher_mode {
 	KX_LAUNCHER_APPS,
@@ -85,6 +87,8 @@ struct kx_ui {
 	lv_obj_t *settings_values[KX_UI_SETTINGS_ROWS];
 	int settings_focus;
 
+	struct kx_appmgr *appmgr;
+
 	lv_obj_t *power;
 	lv_obj_t *power_list;
 	lv_obj_t *power_detail;
@@ -101,6 +105,8 @@ struct kx_ui {
 
 	bool launcher_open;
 	bool settings_open;
+	bool appmgr_open;
+	bool appmgr_return_settings;
 	bool power_open;
 	bool home_visible;
 	enum kx_launcher_mode launcher_mode;
@@ -162,6 +168,15 @@ void kx_ui_overlay_launch(struct kx_ui *ui);
 void kx_ui_settings_build(struct kx_ui *ui);
 void kx_ui_settings_update(struct kx_ui *ui);
 bool kx_ui_settings_key(struct kx_ui *ui, enum kx_btn button, bool pressed);
+
+/* ui_appmgr.c */
+void kx_ui_appmgr_build(struct kx_ui *ui);
+void kx_ui_appmgr_destroy(struct kx_ui *ui);
+void kx_ui_appmgr_update(struct kx_ui *ui);
+void kx_ui_appmgr_hide(struct kx_ui *ui);
+void kx_ui_appmgr_visible(struct kx_ui *ui, bool visible);
+bool kx_ui_appmgr_key(struct kx_ui *ui, enum kx_btn button, bool pressed);
+void kx_ui_appmgr_poll(struct kx_ui *ui);
 
 /* ui_power.c */
 void kx_ui_power_build(struct kx_ui *ui);

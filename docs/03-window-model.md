@@ -145,10 +145,33 @@ stateDiagram-v2
 | 指针最高速度 | 300–1800 px/s，步长 100 | 同上 |
 | 交换 X / Y | 开 / 关 | 同上，作用于实体 X/Y 与内核上报的交换 |
 | 长按选择 | 1.0–5.0 s，步长 0.25 | 单选 Select 进入短时指针模式的持续时间 |
+| 应用管理 | 打开 | 打开全屏应用管理覆盖层；返回时回到设置中心 |
 
 每次调整立即应用，并通过 `kx_config_save()` 原子写入用户配置：优先 `$XDG_CONFIG_HOME/keynux/keynux.conf`，未设置时使用 `~/.config/keynux/keynux.conf`。启动时先加载 `-c` 指定的系统配置，再加载该用户配置覆盖；设置中心保存完整配置快照，系统文件保持只读。保存失败时界面仍保留本次运行时修改，并在顶栏提示。
 
 `settings` 状态字段供自动验收：`open` 是设置页可见性，`focus` 是当前行，`count` 是行数。`keynuxctl settings.open` / `settings.close` 可直接打开与关闭。
+
+## 应用管理
+
+应用管理是覆盖在桌面上的全屏页面，与设置中心共用覆盖层 surface。启动器内置“应用管理”，设置中心第 8 行也可进入；从设置进入时按 B 返回设置，从启动器进入时按 B 返回启动器。游戏模式下不打开。
+
+```mermaid
+stateDiagram-v2
+    [*] --> 应用列表: 启动器或设置中心打开
+    应用列表 --> 确认: A
+    确认 --> 应用列表: B
+    确认 --> 任务中: A
+    任务中 --> 应用列表: 状态回到 idle / failed
+    应用列表 --> 应用列表: X 刷新 / Y 切换已安装与全部 / L1 R1 翻页
+    应用列表 --> 启动器: B（从启动器进入）
+    应用列表 --> 设置中心: B（从设置进入）
+```
+
+列表每页 5 行，最多 64 项，按类别与名称排序。已安装项显示版本和“卸载”，未安装项显示“安装”。页面只读取应用清单与任务状态，安装和卸载交给 `keynux-pkg --no-wait`，界面不持有 root，也不直接调用 pacman。
+
+确认框是覆盖层根节点的独立子对象，覆盖全屏并拦截指针；A 确认，B 取消。任务提交后，界面每 500 毫秒读取 `/run/keynux/pkg.status`；状态从 `running` 回到 `idle` 或 `failed` 时刷新清单并提示结果。超过 5 秒没有状态更新时提示服务未响应。
+
+系统核心更新不进入应用管理：`keynux-*`、`linux-keynux`、`wlroots-0.20`、`pacman`、`systemd`、`seatd`、`sudo` 与 `polkit` 由服务拒绝安装和卸载，核心升级继续走 `keynux-update` 的离线签名包。
 
 ## IPC 协议
 
@@ -166,6 +189,10 @@ Unix 套接字路径 `$XDG_RUNTIME_DIR/keynux-$WAYLAND_DISPLAY.sock`，单请求
 | `launcher.toggle` / `launcher.reload` | 无 | 结果 |
 | `launcher.games` / `launcher.apps` | 无 | 打开或切换到游戏库 / 应用列表 |
 | `settings.open` / `settings.close` | 无 | 打开或关闭设置中心，关闭后返回启动器 |
+| `apps.open` / `apps.close` | 无 | 打开或关闭应用管理，关闭后返回启动器 |
+| `apps.reload` | 无 | 重新读取应用清单 |
+| `apps.install` / `apps.remove` | `package` | 提交安装或卸载任务；后台执行，状态由 `apps.state` 查询 |
+| `apps.state` | 无 | 返回完整状态对象 |
 | `ui.key` | `key`，取 `left` / `right` / `up` / `down` / `a` / `b` / `x` / `y` / `l1` / `r1` | 结果，注入一次界面按键 |
 | `kb.toggle` / `kb.hide` | 无 | 键盘可见状态 |
 | `view.launch` | `exec` | 结果（派生进程后返回状态） |
@@ -183,10 +210,10 @@ Unix 套接字路径 `$XDG_RUNTIME_DIR/keynux-$WAYLAND_DISPLAY.sock`，单请求
 响应示例：
 
 ```json
-{"ok":true,"views":2,"layout":"tabbed","tabBar":true,"osk":false,"pointer":false,"device":{"id":"rg35xx-h","name":"Anbernic RG35XX H","width":640,"height":480,"panel":"anbernic,rg35xx-plus-rev6-panel","stick":true},"launcher":{"open":true,"games":false,"page":0,"focus":1,"count":2,"total":2,"pages":1},"settings":{"open":false,"focus":0,"count":7},"game":{"active":false,"title":""},"active":1,"tabs":[{"title":"foot","zoom":"fit","active":true}]}
+{"ok":true,"views":2,"layout":"tabbed","tabBar":true,"osk":false,"pointer":false,"device":{"id":"rg35xx-h","name":"Anbernic RG35XX H","width":640,"height":480,"panel":"anbernic,rg35xx-plus-rev6-panel","stick":true},"launcher":{"open":true,"games":false,"page":0,"focus":1,"count":2,"total":2,"pages":1},"settings":{"open":false,"focus":0,"count":8},"apps":{"open":false,"focus":0,"count":8,"page":0,"pages":2,"busy":false,"installedOnly":false,"state":"","message":""},"game":{"active":false,"title":""},"active":1,"tabs":[{"title":"foot","zoom":"fit","active":true}]}
 ```
 
-`launcher` 字段用于自动验收：`open` 表示可见性，`games` 表示当前显示游戏库，`page` 从 0 开始，`focus` 是当前页内的槽位，`count` 是当前页卡片数，`total` 是应用总数，`pages` 是总页数。翻页后 `focus` 会回到 0；启动或关闭启动器时 `count` 与 `total` 保持不变。`settings` 字段独立表示设置中心：`open` 为可见性，`focus` 为当前行，`count` 为设置行数；设置页打开时 `launcher.open` 为 `false`。
+`launcher` 字段用于自动验收：`open` 表示可见性，`games` 表示当前显示游戏库，`page` 从 0 开始，`focus` 是当前页内的槽位，`count` 是当前页卡片数，`total` 是应用总数，`pages` 是总页数。翻页后 `focus` 会回到 0；启动或关闭启动器时 `count` 与 `total` 保持不变。`settings` 字段独立表示设置中心：`open` 为可见性，`focus` 为当前行，`count` 为设置行数；设置页打开时 `launcher.open` 为 `false`。`apps` 字段表示应用管理：`open` 为可见性，`focus` 为页内行号，`count` 为过滤后的应用数，`page` 从 0 开始，`pages` 为总页数，`busy` 表示任务进行中，`installedOnly` 表示“已安装”筛选，`state` 与 `message` 来自最近一次任务状态。
 
 除显式错误外，所有命令的响应都是同一种状态对象，脚本可以只发一条命令就刷新全部界面状态。
 

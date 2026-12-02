@@ -11,10 +11,13 @@ src/
   input/              Wayland seat、手柄 evdev 后端、按键语义与输入法桥接
   game/               ROM 扫描、扩展名到 libretro 核心的映射、启动命令
   shell/              XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
-  ui/                 LVGL 界面、主题、桌面项扫描、游戏库、设置中心与电源菜单
+  ui/                 LVGL 界面、主题、桌面项扫描、游戏库、设置中心、应用管理与电源菜单
+  pkg/                root 软件包服务、协议、清单工具与 keynux-pkg 客户端
   ipc/                Unix 套接字服务与 keynuxctl
 include/keynux/       按领域拆分的公共接口
 data/session/         会话脚本、应用画像、systemd 单元
+data/apps/            应用清单（.app）
+data/pkg/             软件包服务 systemd 单元
 data/network/         iwd、BlueZ、UHID 配置
 data/power/           logind 电源键策略与 polkit 规则
 data/devices/         机型描述
@@ -58,6 +61,10 @@ flowchart TD
     IPC --> GAME
     IPC --> VIEW
     IPC --> SNAPSHOT[core/snapshot<br/>截图]
+    IPC --> APPMGR[ui/ui_appmgr<br/>应用管理]
+    APPMGR --> PKGCLI[keynux-pkg<br/>命令行客户端]
+    PKGCLI --> PKGD[keynux-pkgd<br/>root 软件包服务]
+    PKGD --> PACMAN[pacman<br/>事务与仓库]
     UI --> OUT
     UI --> LIB
 ```

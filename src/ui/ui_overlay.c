@@ -289,6 +289,7 @@ void kx_ui_overlay_build(struct kx_ui *ui) {
 	build_launcher(ui);
 	kx_ui_settings_build(ui);
 	kx_ui_power_build(ui);
+	kx_ui_appmgr_build(ui);
 	load_screen(ui->overlay_display, ui->overlay_root);
 }
 
@@ -312,7 +313,9 @@ void kx_ui_overlay_update(struct kx_ui *ui) {
 		ui->home_visible = false;
 		ui->launcher_open = false;
 		ui->settings_open = false;
+		ui->appmgr_open = false;
 		ui->power_open = false;
+		kx_ui_appmgr_hide(ui);
 		lv_obj_add_flag(ui->home, LV_OBJ_FLAG_HIDDEN);
 		lv_obj_add_flag(ui->launcher, LV_OBJ_FLAG_HIDDEN);
 		if (ui->settings != NULL) {
@@ -332,6 +335,7 @@ void kx_ui_overlay_update(struct kx_ui *ui) {
 		if (ui->settings != NULL) {
 			lv_obj_add_flag(ui->settings, LV_OBJ_FLAG_HIDDEN);
 		}
+		kx_ui_appmgr_hide(ui);
 		lv_obj_remove_flag(ui->power, LV_OBJ_FLAG_HIDDEN);
 		kx_ui_surface_set_visible(ui->overlay_surface, true);
 		kx_ui_power_update(ui);
@@ -350,11 +354,24 @@ void kx_ui_overlay_update(struct kx_ui *ui) {
 	if (ui->page >= pages) ui->page = pages - 1;
 	if (ui->page < 0) ui->page = 0;
 
-	bool show_settings = ui->settings_open;
-	bool show_launcher = ui->launcher_open && !show_settings;
-	bool show_home = !show_settings && !show_launcher &&
+	bool show_appmgr = ui->appmgr_open;
+	bool show_settings = ui->settings_open && !show_appmgr;
+	bool show_launcher = ui->launcher_open && !show_settings &&
+		!show_appmgr;
+	bool show_home = !show_appmgr && !show_settings && !show_launcher &&
 		ui->output->view_count == 0;
 
+	if (show_appmgr) {
+		kx_ui_appmgr_visible(ui, true);
+		lv_obj_add_flag(ui->home, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_add_flag(ui->launcher, LV_OBJ_FLAG_HIDDEN);
+		if (ui->settings != NULL) {
+			lv_obj_add_flag(ui->settings, LV_OBJ_FLAG_HIDDEN);
+		}
+		kx_ui_appmgr_update(ui);
+	} else {
+		kx_ui_appmgr_hide(ui);
+	}
 	if (show_settings) {
 		lv_obj_remove_flag(ui->settings, LV_OBJ_FLAG_HIDDEN);
 		lv_obj_add_flag(ui->home, LV_OBJ_FLAG_HIDDEN);
@@ -382,8 +399,11 @@ void kx_ui_overlay_update(struct kx_ui *ui) {
 
 	ui->home_visible = show_home;
 	kx_ui_surface_set_visible(ui->overlay_surface,
-		show_settings || show_launcher || show_home);
+		show_appmgr || show_settings || show_launcher || show_home);
 
+	if (show_appmgr) {
+		return;
+	}
 	if (show_settings) {
 		kx_ui_settings_update(ui);
 		return;
@@ -509,6 +529,10 @@ void kx_ui_overlay_launch(struct kx_ui *ui) {
 	}
 	if (strcmp(list->apps[index].exec, KX_UI_SETTINGS_EXEC) == 0) {
 		kx_ui_settings_show(ui->server, true);
+		return;
+	}
+	if (strcmp(list->apps[index].exec, KX_UI_APPMGR_EXEC) == 0) {
+		kx_ui_appmgr_show(ui->server, true, false);
 		return;
 	}
 	ui->launcher_open = false;

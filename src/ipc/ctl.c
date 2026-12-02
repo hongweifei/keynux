@@ -185,6 +185,10 @@ static bool build_request(struct buffer *request, int argc, char **argv) {
 	} else if (strcmp(command, "screenshot") == 0) {
 		ok = buffer_append(request, ",\"path\":") &&
 			buffer_append_json_string(request, payload);
+	} else if (strcmp(command, "apps.install") == 0 ||
+			strcmp(command, "apps.remove") == 0) {
+		ok = buffer_append(request, ",\"package\":") &&
+			buffer_append_json_string(request, payload);
 	} else if (payload[0] != '\0') {
 		ok = buffer_append(request, ",\"exec\":") &&
 			buffer_append_json_string(request, payload) &&
@@ -216,6 +220,8 @@ static void usage(void) {
 		"命令: state tab.next tab.prev tab.close tab.activate <序号>\n"
 		"      launcher.toggle launcher.games launcher.apps launcher.reload\n"
 		"      settings.open settings.close\n"
+		"      apps.open apps.close apps.reload apps.state\n"
+		"      apps.install <包名> apps.remove <包名>\n"
 		"      kb.toggle kb.hide\n"
 		"      ui.key <left|right|up|down|a|b|x|y|l1|r1>\n"
 		"      pointer.on pointer.off\n"

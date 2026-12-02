@@ -226,6 +226,8 @@ static char *build_state(struct kx_server *server) {
 	kx_ui_get_launcher_state(server, &launcher);
 	struct kx_ui_settings_state settings;
 	kx_ui_get_settings_state(server, &settings);
+	struct kx_ui_appmgr_state apps;
+	kx_ui_get_appmgr_state(server, &apps);
 	struct kx_ui_power_state power_ui;
 	kx_ui_get_power_state(server, &power_ui);
 	struct kx_power_status power;
@@ -255,7 +257,24 @@ static char *build_state(struct kx_server *server) {
 				"\"total\":%d,\"pages\":%d},"
 				"\"settings\":{\"open\":%s,\"focus\":%d,"
 				"\"count\":%d},"
-				"\"power\":{\"battery\":%s,\"capacity\":%d,"
+				"\"apps\":{\"open\":%s,\"focus\":%d,"
+				"\"count\":%d,\"page\":%d,\"pages\":%d,"
+				"\"busy\":%s,\"installedOnly\":%s,\"state\":",
+				server->device.has_stick ? "true" : "false",
+				launcher.open ? "true" : "false",
+				launcher.games ? "true" : "false", launcher.page,
+				launcher.focus, launcher.count, launcher.total,
+				launcher.pages,
+				settings.open ? "true" : "false", settings.focus,
+				settings.count,
+				apps.open ? "true" : "false", apps.focus, apps.count,
+				apps.page, apps.pages, apps.busy ? "true" : "false",
+				apps.installed_only ? "true" : "false") ||
+			!json_append_string(&json, apps.state) ||
+			!json_appendf(&json, ",\"message\":") ||
+			!json_append_string(&json, apps.message) ||
+			!json_appendf(&json,
+				"},\"power\":{\"battery\":%s,\"capacity\":%d,"
 				"\"batteryState\":\"%s\",\"acOnline\":%s,"
 				"\"lidClosed\":%s,\"secondsLeft\":%d,"
 				"\"open\":%s,\"focus\":%d,\"count\":%d,"
@@ -265,13 +284,6 @@ static char *build_state(struct kx_server *server) {
 				"\"popups\":%d},"
 				"\"game\":{\"active\":%s,"
 				"\"title\":",
-				server->device.has_stick ? "true" : "false",
-				launcher.open ? "true" : "false",
-				launcher.games ? "true" : "false", launcher.page,
-				launcher.focus, launcher.count, launcher.total,
-				launcher.pages,
-				settings.open ? "true" : "false", settings.focus,
-				settings.count,
 				power.battery_present ? "true" : "false",
 				power.capacity,
 				kx_power_battery_name(power.battery_state),
@@ -398,6 +410,24 @@ char *kx_ipc_dispatch(struct kx_server *server, const char *request) {
 		kx_ui_settings_show(server, true);
 	} else if (strcmp(command, "settings.close") == 0) {
 		kx_ui_settings_show(server, false);
+	} else if (strcmp(command, "apps.open") == 0) {
+		kx_ui_appmgr_show(server, true, false);
+	} else if (strcmp(command, "apps.close") == 0) {
+		kx_ui_appmgr_show(server, false, false);
+	} else if (strcmp(command, "apps.reload") == 0) {
+		kx_ui_appmgr_reload(server);
+	} else if (strcmp(command, "apps.install") == 0 ||
+			strcmp(command, "apps.remove") == 0) {
+		char package[64] = "";
+		if (!json_get_string(request, "package", package,
+				sizeof(package)) ||
+				!kx_ui_appmgr_action(server, package,
+					strcmp(command, "apps.remove") == 0)) {
+			response = strdup("{\"ok\":false,\"error\":\"包名不合法\"}");
+			return response;
+		}
+	} else if (strcmp(command, "apps.state") == 0) {
+		return build_state(server);
 	} else if (strcmp(command, "power.open") == 0) {
 		kx_ui_power_show(server, true);
 	} else if (strcmp(command, "power.close") == 0) {

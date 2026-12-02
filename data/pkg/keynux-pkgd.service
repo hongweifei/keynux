@@ -1,0 +1,21 @@
+[Unit]
+Description=Keynux 软件包服务
+After=network.target
+Before=graphical.target
+ConditionPathExists=/usr/bin/pacman
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/keynux/keynux-pkgd
+Restart=on-failure
+RestartSec=2
+RuntimeDirectory=keynux
+RuntimeDirectoryMode=0750
+LogsDirectory=keynux
+LogsDirectoryMode=0750
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

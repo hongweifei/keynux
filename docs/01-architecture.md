@@ -101,13 +101,17 @@ flowchart TB
 | `src/ui/ui_theme.c` | FreeType 字体加载、640/720 两档字号与回退 | `freetype2` |
 | `src/ui/ui_apps.c` | `.desktop` 扫描、字段码清理、排序与终端回退 | `dirent.h` |
 | `src/ui/ui_bar.c` | 顶栏品牌、窗口标签、状态提示、时钟 | LVGL Flex |
-| `src/ui/ui_overlay.c` | 首页、启动器、游戏库、设置页、焦点/翻页/启动 | LVGL Flex/Label |
+| `src/ui/ui_overlay.c` | 首页、启动器、游戏库、设置页、应用管理覆盖层 | LVGL Flex/Label |
 | `src/ui/ui_power.c` | 电源菜单、电池摘要、休眠/重启/关机确认 | LVGL Flex、`power.h` |
 | `src/ui/ui_settings.c` | 设置中心、行式参数调整、即时应用与用户配置保存 | LVGL Flex、`config`、`layout`、`view` |
+| `src/ui/ui_appmgr.c` | 应用清单浏览、安装/卸载确认、任务状态轮询与刷新 | LVGL Flex、`pkg.h`、`keynux-pkg` |
+| `src/pkg/pkgd.c` | root 软件包服务：请求校验、pacman 任务、状态与日志 | Unix socket、`pacman` |
+| `src/pkg/ctl.c` | `keynux-pkg` 命令行客户端 | Unix socket、`pkg_protocol.h` |
+| `src/pkg/common.c` | 包名校验、清单解析与套接字请求 | `dirent.h`、Unix socket |
 | `src/ipc/ipc.c` | 行式 JSON 控制接口 | `wl_event_loop` |
 | `src/ipc/ctl.c` | `keynuxctl` 命令行客户端 | Unix socket |
 
-依赖方向保持单向：`include/keynux/core.h` 仅描述共享状态，模块函数声明位于各模块同名头文件。`src/core/app.c` 是唯一装配点，按 `seat → text_input → xdg → layer` 顺序注册监听器；输入模块内部由 `pad` 负责设备、`input` 负责语义。`config` 保持独立；`device` 依赖 `config` 字段与设备树文件；`ui_surface` 依赖 wlroots 缓冲类型；`shell` 依赖窗口与布局接口，UI 通过 `ui.h` 暴露状态查询与按键消费。启动配置顺序为 `config_init → device_detect → device_apply → 系统配置 → 用户配置`。
+依赖方向保持单向：`include/keynux/core.h` 仅描述共享状态，模块函数声明位于各模块同名头文件。`src/core/app.c` 是唯一装配点，按 `seat → text_input → xdg → layer` 顺序注册监听器；输入模块内部由 `pad` 负责设备、`input` 负责语义。`config` 保持独立；`device` 依赖 `config` 字段与设备树文件；`ui_surface` 依赖 wlroots 缓冲类型；`shell` 依赖窗口与布局接口，UI 通过 `ui.h` 暴露状态查询与按键消费；应用管理通过 `keynux-pkg` 与服务通信，不直接调用 pacman。启动配置顺序为 `config_init → device_detect → device_apply → 系统配置 → 用户配置`。
 
 ## 一帧的数据流
 

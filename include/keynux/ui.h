@@ -29,7 +29,27 @@ void kx_ui_set_game_mode(struct kx_ui *ui, bool enabled);
 /* 启动器属于当前聚焦输出 */
 bool kx_ui_launcher_is_open(struct kx_server *server);
 
-/* 启动器、设置、电源菜单或首页已接管键盘。 */
+/* 应用管理：浏览清单、安装、卸载与任务状态。 */
+void kx_ui_appmgr_show(struct kx_server *server, bool open,
+	bool from_settings);
+void kx_ui_appmgr_reload(struct kx_server *server);
+bool kx_ui_appmgr_action(struct kx_server *server, const char *package,
+	bool remove);
+struct kx_ui_appmgr_state {
+	bool open;
+	int focus;
+	int count;
+	int page;
+	int pages;
+	bool busy;
+	bool installed_only;
+	char state[16];
+	char message[160];
+};
+void kx_ui_get_appmgr_state(struct kx_server *server,
+	struct kx_ui_appmgr_state *state);
+
+/* 启动器、设置、应用管理、电源菜单或首页已接管键盘。 */
 bool kx_ui_captures_keyboard(struct kx_server *server);
 void kx_ui_launcher_toggle(struct kx_server *server);
 /* games=true 打开游戏库，false 打开应用列表；已打开时直接切换。 */

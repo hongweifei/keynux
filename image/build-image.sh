@@ -101,7 +101,7 @@ set -euo pipefail
 export KEYNUX_SRC=/root/keynux
 chown -R keynux:keynux /root/keynux
 cd /root/keynux/packages
-for pkg in wlroots-0.20 keynux-wm keynux-session keynux-system keynux-meta; do
+for pkg in wlroots-0.20 keynux-wm keynux-session keynux-system keynux-pkg keynux-meta; do
   su keynux -c "cd $pkg && KEYNUX_SRC=/root/keynux makepkg -si --noconfirm"
 done
 INNER
@@ -133,7 +133,7 @@ configure_system() {
     hwclock --systohc || true
     echo keynux > /etc/hostname
     printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 keynux\n' > /etc/hosts
-    systemctl enable seatd iwd systemd-timesyncd systemd-resolved bluetooth
+    systemctl enable seatd iwd systemd-timesyncd systemd-resolved bluetooth keynux-pkgd
     systemctl add-wants multi-user.target bluetooth.service
     ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
     systemctl disable getty@tty1.service || true

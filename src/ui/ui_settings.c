@@ -25,6 +25,7 @@ static const char *const row_names[KX_UI_SETTINGS_ROWS] = {
 	"指针最大速度",
 	"交换 X/Y 键",
 	"长按确认",
+	"应用管理",
 };
 
 static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
@@ -68,8 +69,11 @@ static void format_value(struct kx_ui *ui, int id, char *out, size_t size) {
 	case 5:
 		snprintf(out, size, "%s", config->swap_xy ? "开启" : "关闭");
 		break;
-	default:
+	case 6:
 		snprintf(out, size, "%.1f s", config->pointer_tap_hold_ms / 1000.0);
+		break;
+	default:
+		snprintf(out, size, "打开");
 		break;
 	}
 }
@@ -131,7 +135,7 @@ static void adjust_setting(struct kx_ui *ui, int id, int direction) {
 	case 5:
 		config->swap_xy = !config->swap_xy;
 		break;
-	default:
+	case 6:
 		config->pointer_tap_hold_ms += direction * 250;
 		if (config->pointer_tap_hold_ms < 1000) {
 			config->pointer_tap_hold_ms = 1000;
@@ -140,6 +144,11 @@ static void adjust_setting(struct kx_ui *ui, int id, int direction) {
 			config->pointer_tap_hold_ms = 5000;
 		}
 		break;
+	default:
+		if (direction >= 0) {
+			kx_ui_appmgr_show(server, true, true);
+		}
+		return;
 	}
 
 	bool saved = store_settings(ui);

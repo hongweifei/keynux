@@ -76,6 +76,12 @@ state_settings() {
 	ctl state | sed -n "s/.*\"settings\":{[^}]*\"$1\":\([^,}]*\).*/\1/p"
 }
 
+state_apps() {
+	# 从 "apps":{...} 中取字段
+	ctl state | sed -n "s/.*\"apps\":{[^}]*\"$1\":\([^,}]*\).*/\1/p" |
+		tr -d '"'
+}
+
 state_power() {
 	# 从 "power":{...} 中取字段
 	ctl state | sed -n "s/.*\"power\":{[^}]*\"$1\":\([^,}]*\).*/\1/p" |
@@ -190,6 +196,7 @@ check "关闭启动器后窗口数不变" "$(state_field views)" "2"
 echo "== 设置中心"
 ctl settings.open >/dev/null
 check "设置中心已打开" "$(state_settings open)" "true"
+check "设置中心包含 8 行" "$(state_settings count)" "8"
 ctl ui.key a >/dev/null
 check "设置中心切换窗口布局" "$(state_layout)" "kiosk"
 ctl ui.key a >/dev/null
@@ -201,6 +208,23 @@ check "设置中心调整指针死区" "$(grep -c 'pointer_deadzone = 0.160' "$H
 ctl ui.key b >/dev/null
 check "设置中心返回启动器" "$(state_settings open)" "false"
 check "设置中心返回后启动器可见" "$(state_launcher open)" "true"
+ctl launcher.toggle >/dev/null
+
+echo "== 应用管理"
+ctl apps.open >/dev/null
+check "应用管理已打开" "$(state_apps open)" "true"
+check "应用管理初始焦点" "$(state_apps focus)" "0"
+ctl ui.key b >/dev/null
+check "应用管理返回启动器" "$(state_apps open)" "false"
+check "应用管理关闭后启动器可见" "$(state_launcher open)" "true"
+ctl settings.open >/dev/null
+for _ in 1 2 3 4 5 6 7; do ctl ui.key down >/dev/null; done
+ctl ui.key a >/dev/null
+check "设置第 8 行打开应用管理" "$(state_apps open)" "true"
+ctl ui.key b >/dev/null
+check "从应用管理返回设置中心" "$(state_settings open)" "true"
+ctl ui.key b >/dev/null
+check "设置中心返回启动器" "$(state_launcher open)" "true"
 ctl launcher.toggle >/dev/null
 
 echo "== 电源"
