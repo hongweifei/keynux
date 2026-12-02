@@ -42,7 +42,7 @@ flowchart LR
 
 套接字目录权限为 `0750`。服务启动时创建目录、绑定套接字，并尝试把套接字与目录的属组改为 `keynux`；组不存在时保留 root 属组，服务仍可运行，界面需要以同一用户组访问。
 
-服务单任务串行：已有任务运行时，新的安装、卸载或刷新请求返回错误。任务在子进程中执行，标准输出与标准错误写入日志；主循环每 200 毫秒检查一次 `waitpid(WNOHANG)`，任务结束后更新状态与包数量。
+服务单任务串行：已有任务运行时，新的安装、卸载、更新或刷新请求返回错误。任务在子进程中执行，标准输出与标准错误写入日志；主循环每 200 毫秒检查一次 `waitpid(WNOHANG)`，任务结束后更新状态与包数量。
 
 systemd 单元限制 `ProtectHome`、`PrivateTmp` 与 `NoNewPrivileges`，保留 `/usr` 写入能力以允许 pacman 安装文件。`RuntimeDirectory` 与 `LogsDirectory` 由 systemd 创建，服务退出后运行时目录清理，日志目录保留。
 
@@ -53,11 +53,12 @@ systemd 单元限制 `ProtectHome`、`PrivateTmp` 与 `NoNewPrivileges`，保留
 | 命令 | 参数 | 负载 |
 | --- | --- | --- |
 | `STATUS` | 无 | `key=value` 行：状态、动作、消息、时间、包数、可升级数、磁盘、电量与电池状态 |
-| `APPS` | 无 | `id	name	package	version	installed	comment	category` |
+| `APPS` | 无 | `id	name	package	version	installed	comment	category	requires` |
 | `INSTALLED` | 无 | `package	version` |
 | `SEARCH` | 关键词 | `repo	name	version	installed	comment` |
-| `INSTALL` | 1–8 个包名 | 提交成功时返回任务描述 |
-| `REMOVE` | 1–8 个包名 | 提交成功时返回任务描述 |
+| `INSTALL` | 1–16 个包名 | 提交成功时返回任务描述 |
+| `REMOVE` | 1–16 个包名 | 提交成功时返回任务描述 |
+| `UPGRADE` | 0–16 个包名 | 省略包名时更新全部已安装的应用清单包 |
 | `SYNC` | 无 | 提交仓库索引刷新 |
 | `LOG` | 无 | 最近 32 行日志 |
 
@@ -67,7 +68,7 @@ systemd 单元限制 `ProtectHome`、`PrivateTmp` 与 `NoNewPrivileges`，保留
 
 ```
 state=idle|running|failed
-action=安装|卸载|刷新
+action=安装|卸载|更新|刷新
 message=人类可读消息
 updated=YYYY-MM-DDTHH:MM:SS
 packages=已安装包数
@@ -86,7 +87,7 @@ batteryState=Charging|Discharging|Full|...
 | 包名 | 只允许字母、数字与 `@ . _ + -`，首字符为字母、数字、`@` 或 `_`，长度不超过 63 |
 | 仓库存在 | 安装前执行 `pacman -Si -- 包名`，不存在则拒绝 |
 | 清单范围 | 卸载只允许 `.app` 清单中的包 |
-| 核心保护 | `keynux-*`、`linux-keynux`、`wlroots-0.20`、`pacman`、`systemd`、`seatd`、`sudo`、`polkit` 拒绝安装与卸载 |
+| 核心保护 | `keynux-*`、`linux-keynux`、`wlroots-0.20`、`pacman`、`systemd`、`seatd`、`sudo`、`polkit` 拒绝安装、卸载与更新 |
 | 电量 | 低于 20% 且处于放电状态时拒绝安装与卸载 |
 | 磁盘 | `/var` 可用空间低于 256 MiB 时拒绝 |
 | 参数注入 | 包名不允许以 `-` 开头，pacman 参数由服务固定拼接 |
@@ -104,6 +105,8 @@ keynux-pkg installed
 keynux-pkg search firefox
 keynux-pkg install firefox
 keynux-pkg remove firefox
+keynux-pkg upgrade
+keynux-pkg upgrade tailscale easytier
 keynux-pkg refresh
 keynux-pkg log
 
@@ -112,7 +115,7 @@ keynux-pkg --no-wait install firefox
 keynux-pkg --socket /run/keynux/pkg.sock status
 ```
 
-默认情况下，`install`、`remove` 与 `refresh` 提交后每 500 毫秒查询状态，直到任务结束；失败时返回退出码 1。`--no-wait` 只提交任务，供图形界面使用。选项写在命令之前。
+默认情况下，`install`、`remove`、`upgrade` 与 `refresh` 提交后每 500 毫秒查询状态，直到任务结束；失败时返回退出码 1。`install` 与 `upgrade` 使用 `pacman -Sy`，在同一事务内先刷新仓库索引再取包，确保安装与更新得到仓库当前版本。`upgrade` 省略包名时收集应用清单中已安装的包，一次最多 16 个；超出时按包名分组更新。`--no-wait` 只提交任务，供图形界面使用。选项写在命令之前。
 
 `status` 把 `running`、`failed`、`idle` 显示为“运行中”“失败”“空闲”；`apps` 显示应用名、包名与版本或“未安装”；`search` 显示包名、仓库、版本与说明。
 
@@ -126,6 +129,7 @@ name=Firefox 浏览器
 package=firefox
 comment=网页浏览器
 category=网络
+order=100
 ```
 
 字段含义：
@@ -135,10 +139,14 @@ category=网络
 | `id` | 界面内稳定标识；缺省时使用文件名 |
 | `name` | 显示名称 |
 | `package` | pacman 包名，必须通过包名校验 |
+| `requires` | 安装时一并安装的附加包，空格分隔；卸载时不单独移除，交给 `pacman -Rns` 清理 |
 | `comment` | 一句话说明 |
 | `category` | 分类，决定列表分组顺序 |
+| `order` | 同分类内的显式顺序；缺省为 1000，数值小的排在前面 |
 
-首批清单为 Firefox、Thunderbird、mpv、VLC、Kodi、GIMP、LibreOffice、htop、Moonlight 与“异地组网（Tailscale）”“异地组网（EasyTier）”。清单按分类与显示名称排序；分类顺序为网络、影音、图形、办公、工具、游戏、开发、系统、其他。
+首批清单为 Firefox、Thunderbird、mpv、VLC、Kodi、GIMP、LibreOffice、htop、Moonlight 与“异地组网（Tailscale）”“异地组网（EasyTier）”。清单按分类、`order` 与显示名称排序；分类顺序为增强、网络、影音、图形、办公、工具、游戏、开发、系统、其他。
+
+“增强”分类收录不进入基础镜像的应用：Tailscale、EasyTier 与 Moonlight 分别使用 `order=10`、`20`、`30`，保证 `tailnet` 始终排在 `easytier` 前面。基础镜像只保留系统运行必需的组件，这三个包由用户在应用管理中按需安装；Moonlight 通过 `requires=qt6-wayland` 一并安装 Wayland 平台插件。安装时从当前软件仓库取得版本，后续通过 `keynux-pkg upgrade` 或界面“更新”入口升级。
 
 新增应用只需放入 `.app` 文件并重新打包 `keynux-pkg`。卸载权限以清单为准，清单之外的包不会被图形界面删除。
 
@@ -152,13 +160,14 @@ category=网络
 | 左/右 | 在当前页移动焦点 |
 | L1 / R1 | 上一页 / 下一页 |
 | A | 打开安装或卸载确认框；确认框内 A 提交任务 |
+| START | 打开“更新可选功能”确认框；确认后更新全部已安装的应用清单包 |
 | B | 关闭确认框；列表页返回来源页面 |
-| X | 重新读取应用清单 |
+| X | 刷新软件仓库索引；任务结束后重新读取应用清单 |
 | Y | 在“全部”与“已安装”之间切换 |
 
 列表每页 5 行，最多 64 项。已安装项显示版本与“卸载”，未安装项显示“安装”。确认框覆盖全屏并拦截指针，避免误触底层列表。
 
-任务提交后，界面不等待命令返回，而是每 500 毫秒读取状态文件。状态从 `running` 回到 `idle` 或 `failed` 时刷新清单并提示结果；超过 5 秒没有状态更新时提示服务未响应。任务期间再次按 A、X 或 Y 会提示任务仍在进行。
+任务提交后，界面不等待命令返回，而是每 500 毫秒读取状态文件。状态从 `running` 回到 `idle` 或 `failed` 时刷新清单并提示结果；超过 5 秒没有状态更新时提示服务未响应。任务期间再次按 A、START、X 或 Y 会提示任务仍在进行。
 
 界面只通过 `keynux-pkg` 与服务通信，不直接调用 pacman，也不持有 root。服务不可用时，列表显示错误，按 X 重试。
 
@@ -175,11 +184,12 @@ category=网络
 
 ## 验收
 
-`tests/package-manager.sh` 使用伪造 pacman 与临时清单验证服务，不修改宿主包数据库。覆盖 18 项：
+`tests/package-manager.sh` 使用伪造 pacman 与临时清单验证服务，不修改宿主包数据库。覆盖 25 项：
 
 - 套接字就绪与初始状态；
-- 清单读取与未安装标记；
-- 安装落地、卸载移除与日志记录；
+- 清单读取、分类与 `order` 顺序、未安装标记；
+- 安装落地、安装前刷新索引、卸载移除与日志记录；
+- 全部更新、按包名更新、更新前刷新索引，以及未安装包与核心包的更新拒绝；
 - 核心包、非清单包、非法包名与仓库缺失的拒绝；
 - 并发任务拒绝与慢任务回收；
 - 搜索、刷新与服务停止后的连接失败。
@@ -190,6 +200,6 @@ QEMU 冒烟新增 8 项应用管理断言：设置中心行数为 9（新增“�
 
 - 真实镜像中的 pacman 安装与卸载尚未执行；当前服务端用伪造 pacman 验证，界面用模拟清单客户端截图。
 - 套接字属组在真实镜像中的生效情况需要以 `keynux` 组启动后复核。
-- 安装依赖网络与已同步的 pacman 数据库；首次使用前需要配置网络并执行 `keynux-pkg refresh`。
-- 服务一次最多处理 8 个包；图形界面一次只提交一个包。
-- 系统核心更新只走 `keynux-update` 的离线签名包，图形应用管理不提供核心升级入口。
+- 安装与更新依赖网络与已同步的 pacman 数据库；首次使用前需要配置网络并执行 `keynux-pkg refresh`。
+- 服务一次最多处理 16 个包；图形界面一次只提交一个安装或卸载，更新入口一次提交全部已安装的应用清单包。
+- 更新入口只处理应用清单中的包，`keynux-*`、`linux-keynux`、`wlroots-0.20`、`pacman`、`systemd`、`seatd`、`sudo`、`polkit` 由核心保护拒绝。可选功能的依赖解析可能更新共享库，核心组件本身仍以 `keynux-update` 的签名清单为准。

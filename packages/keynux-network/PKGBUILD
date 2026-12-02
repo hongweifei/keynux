@@ -1,12 +1,14 @@
 # 网络与蓝牙连接配置：iwd 前端、BlueZ 前端与内核 UHID 模块。
 pkgname=keynux-network
 pkgver=0.4.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Keynux 网络与蓝牙连接配置"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
-depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd' 'tailscale' 'easytier')
+depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd')
+optdepends=('tailscale: 异地组网（Tailscale）'
+            'easytier: 异地组网（EasyTier）')
 replaces=('keynux-system<0.4.0-4')
 conflicts=('keynux-system<0.4.0-4')
 source=()

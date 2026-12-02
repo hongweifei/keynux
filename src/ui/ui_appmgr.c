@@ -34,6 +34,7 @@ struct kx_appmgr {
 	int focus;
 	bool confirm_open;
 	bool confirm_remove;
+	bool confirm_upgrade;
 	bool installed_only;
 	bool busy;
 	uint64_t busy_since;
@@ -60,9 +61,41 @@ static const struct kx_app_entry *focused_entry(struct kx_appmgr *mgr) {
 
 static void close_confirm(struct kx_appmgr *mgr) {
 	mgr->confirm_open = false;
+	mgr->confirm_remove = false;
+	mgr->confirm_upgrade = false;
 	if (mgr->confirm != NULL) {
 		lv_obj_add_flag(mgr->confirm, LV_OBJ_FLAG_HIDDEN);
 	}
+}
+
+static int installed_count(struct kx_appmgr *mgr) {
+	int count = 0;
+	for (int i = 0; i < mgr->catalog.count; i++) {
+		if (mgr->catalog.entries[i].installed) {
+			count++;
+		}
+	}
+	return count;
+}
+
+static void open_upgrade_confirm(struct kx_appmgr *mgr) {
+	int count = installed_count(mgr);
+	if (count == 0) {
+		kx_ui_toast(mgr->ui->server, "尚未安装可选功能");
+		return;
+	}
+	if (mgr->busy) {
+		kx_ui_toast(mgr->ui->server, "软件包任务仍在进行");
+		return;
+	}
+	mgr->confirm_open = true;
+	mgr->confirm_remove = false;
+	mgr->confirm_upgrade = true;
+	lv_label_set_text(mgr->confirm_title, "更新可选功能？");
+	lv_label_set_text_fmt(mgr->confirm_body,
+		"将把 %d 个已安装的应用更新到软件仓库的最新版本。\n"
+		"Keynux 核心系统仍由系统更新单独维护。", count);
+	lv_obj_remove_flag(mgr->confirm, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void open_confirm(struct kx_appmgr *mgr) {
@@ -76,6 +109,7 @@ static void open_confirm(struct kx_appmgr *mgr) {
 	}
 	mgr->confirm_open = true;
 	mgr->confirm_remove = entry->installed;
+	mgr->confirm_upgrade = false;
 	char title[160];
 	snprintf(title, sizeof(title), "%s %s？",
 		entry->installed ? "卸载" : "安装", entry->name);
@@ -87,9 +121,20 @@ static void open_confirm(struct kx_appmgr *mgr) {
 }
 
 static void begin_action(struct kx_appmgr *mgr) {
+	if (mgr->confirm_upgrade) {
+		if (!kx_appmgr_upgrade()) {
+			return;
+		}
+		mgr->busy = true;
+		mgr->busy_since = kx_ui_now_ms();
+		snprintf(mgr->message, sizeof(mgr->message), "正在更新可选功能");
+		snprintf(mgr->last_state, sizeof(mgr->last_state), "running");
+		close_confirm(mgr);
+		kx_ui_appmgr_update(mgr->ui);
+		return;
+	}
 	const struct kx_app_entry *entry = focused_entry(mgr);
-	if (entry == NULL || !kx_appmgr_submit(entry->package,
-			mgr->confirm_remove)) {
+	if (entry == NULL || !kx_appmgr_submit(entry, mgr->confirm_remove)) {
 		return;
 	}
 	mgr->busy = true;
@@ -224,7 +269,7 @@ void kx_ui_appmgr_build(struct kx_ui *ui) {
 	}
 
 	mgr->footer = kx_ui_label(mgr->root,
-		"A 安装/卸载  X 刷新  Y 筛选  B 返回", ui->font_small,
+		"A 安装/卸载  START 更新  X 刷新  Y 筛选  B 返回", ui->font_small,
 		KX_COLOR_MUTED);
 	lv_obj_set_style_pad_top(mgr->footer, 2, 0);
 
@@ -371,7 +416,7 @@ void kx_ui_appmgr_update(struct kx_ui *ui) {
 	lv_obj_set_style_text_color(mgr->status,
 		lv_color_hex(mgr->catalog.error[0] != '\0' ? KX_COLOR_WARN : KX_COLOR_MUTED), 0);
 	lv_label_set_text_fmt(mgr->footer,
-		"A 安装/卸载  X 刷新  Y %s  B 返回",
+		"A 安装/卸载  START 更新  X 刷新  Y %s  B 返回",
 		mgr->installed_only ? "全部" : "已安装");
 	if (mgr->confirm_open) {
 		lv_obj_remove_flag(mgr->confirm, LV_OBJ_FLAG_HIDDEN);
@@ -449,7 +494,7 @@ bool kx_ui_appmgr_key(struct kx_ui *ui, enum kx_btn button, bool pressed) {
 		return true;
 	}
 	if (mgr->busy && (button == KX_BTN_A || button == KX_BTN_X ||
-			button == KX_BTN_Y)) {
+			button == KX_BTN_Y || button == KX_BTN_START)) {
 		kx_ui_toast(ui->server, "软件包任务仍在进行");
 		return true;
 	}
@@ -501,7 +546,16 @@ bool kx_ui_appmgr_key(struct kx_ui *ui, enum kx_btn button, bool pressed) {
 		break;
 	case KX_BTN_X:
 		mgr->catalog.error[0] = '\0';
-		load_apps(mgr);
+		if (!kx_appmgr_refresh()) {
+			break;
+		}
+		mgr->busy = true;
+		mgr->busy_since = kx_ui_now_ms();
+		snprintf(mgr->message, sizeof(mgr->message), "正在刷新软件仓库");
+		snprintf(mgr->last_state, sizeof(mgr->last_state), "running");
+		break;
+	case KX_BTN_START:
+		open_upgrade_confirm(mgr);
 		break;
 	case KX_BTN_Y:
 		mgr->installed_only = !mgr->installed_only;
@@ -541,6 +595,7 @@ void kx_ui_appmgr_show(struct kx_server *server, bool open,
 		ui->pointer_down = false;
 		if (ui->appmgr != NULL) {
 			ui->appmgr->confirm_open = false;
+			ui->appmgr->confirm_upgrade = false;
 			ui->appmgr->page = 0;
 			ui->appmgr->focus = 0;
 			ui->appmgr->catalog.error[0] = '\0';
@@ -571,7 +626,19 @@ void kx_ui_appmgr_show(struct kx_server *server, bool open,
 
 bool kx_ui_appmgr_action(struct kx_server *server, const char *package,
 		bool remove) {
-	if (!kx_appmgr_submit(package, remove)) {
+	struct kx_app_entry entry = {0};
+	snprintf(entry.package, sizeof(entry.package), "%s",
+		package != NULL ? package : "");
+	struct kx_appmgr_list catalog;
+	if (kx_appmgr_list_load(&catalog)) {
+		for (int i = 0; i < catalog.count; i++) {
+			if (strcmp(catalog.entries[i].package, entry.package) == 0) {
+				entry = catalog.entries[i];
+				break;
+			}
+		}
+	}
+	if (!kx_appmgr_submit(&entry, remove)) {
 		return false;
 	}
 	struct kx_ui *ui = server->focused_output != NULL

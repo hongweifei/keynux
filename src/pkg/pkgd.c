@@ -24,7 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_PACKAGES 8
+#define MAX_PACKAGES 16
 #define MAX_CATALOG 64
 
 struct package_status {
@@ -366,6 +366,28 @@ static bool catalog_contains(const char *package) {
 	return false;
 }
 
+static bool package_installed(const char *package) {
+	char version[64];
+	return installed_version(package, version, sizeof(version)) != 0;
+}
+
+static bool list_contains(char names[][64], int count, const char *name) {
+	for (int i = 0; i < count; i++) {
+		if (strcmp(names[i], name) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void list_add(char names[][64], int *count, const char *name) {
+	if (list_contains(names, *count, name)) {
+		return;
+	}
+	snprintf(names[*count], 64, "%s", name);
+	(*count)++;
+}
+
 static void append_log_header(const char *action, char *const argv[]) {
 	int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
 	if (fd < 0) {
@@ -484,10 +506,10 @@ static int installed_apps(struct kx_buf *payload) {
 		char version[64];
 		int installed = installed_version(entries[i].package, version,
 			sizeof(version));
-		if (!kx_buf_addf(payload, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n",
+		if (!kx_buf_addf(payload, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n",
 				entries[i].id, entries[i].name, entries[i].package,
 				version, installed, entries[i].comment,
-				entries[i].category)) {
+				entries[i].category, entries[i].requires)) {
 			break;
 		}
 		emitted++;
@@ -672,13 +694,13 @@ static void dispatch(int fd, char *request) {
 			goto done;
 		}
 		if (count - 1 > MAX_PACKAGES) {
-			send_error(fd, "一次最多处理 8 个软件包");
+			send_error(fd, "一次最多处理 16 个软件包");
 			goto done;
 		}
 		char *argv[6 + MAX_PACKAGES] = {0};
 		int argument = 0;
 		argv[argument++] = (char *)pacman_path;
-		argv[argument++] = remove ? "-Rns" : "-S";
+		argv[argument++] = remove ? "-Rns" : "-Sy";
 		argv[argument++] = remove ? "--noconfirm" : "--needed";
 		argv[argument++] = remove ? "--noprogressbar" : "--noconfirm";
 		if (!remove) {
@@ -718,6 +740,82 @@ static void dispatch(int fd, char *request) {
 		snprintf(label, sizeof(label), "%s %s",
 			remove ? "正在卸载" : "正在安装", fields[1]);
 		if (!start_job(remove ? "卸载" : "安装", label, argv)) {
+			send_error(fd, "无法启动 pacman");
+			goto done;
+		}
+		kx_buf_addf(&payload, "%s\n", label);
+		send_ok(fd, &payload);
+	} else if (strcmp(command, "UPGRADE") == 0) {
+		if (current_job.pid > 0) {
+			send_error(fd, "已有软件包任务正在运行");
+			goto done;
+		}
+		if (count - 1 > MAX_PACKAGES) {
+			send_error(fd, "一次最多处理 16 个软件包");
+			goto done;
+		}
+		char names[MAX_PACKAGES][64];
+		int packages = 0;
+		if (count > 1) {
+			for (int i = 1; i < count; i++) {
+				if (!kx_pkg_name_valid(fields[i])) {
+					send_error(fd, "包名不合法");
+					goto done;
+				}
+				if (protected_package(fields[i])) {
+					send_error(fd, "核心软件包由系统更新维护");
+					goto done;
+				}
+				if (!catalog_contains(fields[i])) {
+					send_error(fd, "该软件包不在应用清单中，不能更新");
+					goto done;
+				}
+				if (!package_installed(fields[i])) {
+					send_error(fd, "该软件包尚未安装");
+					goto done;
+				}
+				list_add(names, &packages, fields[i]);
+			}
+		} else {
+			struct kx_pkg_catalog_entry entries[MAX_CATALOG];
+			int catalog = kx_pkg_load_catalog(catalog_path, entries,
+				MAX_CATALOG);
+			for (int i = 0; i < catalog; i++) {
+				if (packages >= MAX_PACKAGES) {
+					send_error(fd, "已安装的可选功能超过 16 个，请指定包名更新");
+					goto done;
+				}
+				if (protected_package(entries[i].package)) {
+					continue;
+				}
+				if (!package_installed(entries[i].package)) {
+					continue;
+				}
+				list_add(names, &packages, entries[i].package);
+			}
+		}
+		if (packages == 0) {
+			send_error(fd, "没有已安装的可选功能");
+			goto done;
+		}
+		char *argv[6 + MAX_PACKAGES] = {0};
+		int argument = 0;
+		argv[argument++] = (char *)pacman_path;
+		argv[argument++] = "-Sy";
+		argv[argument++] = "--needed";
+		argv[argument++] = "--noconfirm";
+		argv[argument++] = "--noprogressbar";
+		for (int i = 0; i < packages; i++) {
+			argv[argument++] = names[i];
+		}
+		char error[160];
+		if (!preflight(error, sizeof(error))) {
+			send_error(fd, error);
+			goto done;
+		}
+		char label[160];
+		snprintf(label, sizeof(label), "正在更新 %d 个可选功能", packages);
+		if (!start_job("更新", label, argv)) {
 			send_error(fd, "无法启动 pacman");
 			goto done;
 		}

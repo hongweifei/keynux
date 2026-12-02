@@ -21,14 +21,17 @@ id=firefox
 name=Firefox
 package=firefox
 comment=网页浏览器
-category=网络
+category=增强
+order=20
 APP
 cat > "$TMP/catalog/mpv.app" <<'APP'
 id=mpv
 name=mpv
 package=mpv
+requires=qt6-wayland
 comment=视频播放器
-category=影音
+category=增强
+order=10
 APP
 cat > "$TMP/catalog/slow.app" <<'APP'
 id=slow
@@ -64,7 +67,8 @@ case "$1" in
       printf 'extra/%s 1.0-1\n    %s package\n' "$name" "$name"
     done
     ;;
-  -S)
+  -S|-Sy)
+    [ "$1" = "-Sy" ] && touch "$root/sync-seen"
     shift
     for package in "$@"; do
       case "$package" in --*) continue ;; esac
@@ -79,7 +83,6 @@ case "$1" in
       rm -f "$root/installed/$package"
     done
     ;;
-  -Sy) exit 0 ;;
   *) exit 2 ;;
 esac
 PACMAN
@@ -121,18 +124,41 @@ done
 check "服务套接字就绪" "$([ -S "$SOCKET" ] && echo yes || echo no)" "yes"
 check "初始状态空闲" "$($PKG status | sed -n 's/^状态：//p')" "空闲"
 check "应用清单有三项" "$($PKG --plain apps | wc -l | tr -d ' ')" "3"
-check "清单按分类排序" "$($PKG --plain apps | head -1 | cut -f1)" "firefox"
+check "清单按分类与顺序排序" "$($PKG --plain apps | head -1 | cut -f1)" "mpv"
+check "清单输出附加依赖" \
+	"$($PKG --plain apps | awk -F '\t' '$1 == "mpv" { print $8 }')" "qt6-wayland"
 check "Firefox 初始未安装" \
 	"$($PKG --plain apps | awk -F '\t' '$1 == "firefox" { print $5 }')" "0"
 
 $PKG install firefox >/dev/null
 check "安装后版本落地" "$(cat "$TMP/installed/firefox")" "1.0-1"
+check "安装刷新仓库索引" "$([ -f "$TMP/sync-seen" ] && echo yes || echo no)" "yes"
 check "安装后清单标记已安装" \
 	"$($PKG --plain apps | awk -F '\t' '$1 == "firefox" { print $5 }')" "1"
 contains "操作日志记录安装" "$(cat "$TMP/state/pkg.log")" "firefox"
 
 $PKG remove firefox >/dev/null
 check "卸载后包文件移除" "$(test -e "$TMP/installed/firefox" && echo yes || echo no)" "no"
+
+$PKG install firefox mpv >/dev/null
+printf '0.9-1\n' > "$TMP/installed/firefox"
+rm -f "$TMP/sync-seen"
+$PKG upgrade >/dev/null
+check "更新已安装的可选功能" "$(cat "$TMP/installed/firefox")" "1.0-1"
+check "更新刷新仓库索引" "$([ -f "$TMP/sync-seen" ] && echo yes || echo no)" "yes"
+printf '0.9-1\n' > "$TMP/installed/mpv"
+$PKG upgrade mpv >/dev/null
+check "按包名更新可选功能" "$(cat "$TMP/installed/mpv")" "1.0-1"
+if $PKG upgrade missing >/dev/null 2>&1; then
+	bad "拒绝更新未安装的包"
+else
+	ok "拒绝更新未安装的包"
+fi
+if $PKG upgrade pacman >/dev/null 2>&1; then
+	bad "拒绝更新核心软件包"
+else
+	ok "拒绝更新核心软件包"
+fi
 
 if $PKG remove pacman >/dev/null 2>&1; then
 	bad "拒绝卸载非清单软件包"

@@ -53,6 +53,7 @@ bool kx_appmgr_list_load(struct kx_appmgr_list *list) {
 		copy_field(entry->id, sizeof(entry->id), fields[0]);
 		copy_field(entry->name, sizeof(entry->name), fields[1]);
 		copy_field(entry->package, sizeof(entry->package), fields[2]);
+		copy_field(entry->requires, sizeof(entry->requires), fields[7]);
 		copy_field(entry->version, sizeof(entry->version), fields[3]);
 		entry->installed = atoi(fields[4]) != 0;
 		copy_field(entry->comment, sizeof(entry->comment), fields[5]);
@@ -134,13 +135,43 @@ bool kx_appmgr_package_valid(const char *package) {
 	return true;
 }
 
-bool kx_appmgr_submit(const char *package, bool remove) {
-	if (!kx_appmgr_package_valid(package)) {
+bool kx_appmgr_submit(const struct kx_app_entry *entry, bool remove) {
+	if (entry == NULL || !kx_appmgr_package_valid(entry->package)) {
 		return false;
 	}
-	char command[256];
-	snprintf(command, sizeof(command), "keynux-pkg --no-wait %s %s",
-		remove ? "remove" : "install", package);
+	char command[512];
+	int used = snprintf(command, sizeof(command), "keynux-pkg --no-wait %s %s",
+		remove ? "remove" : "install", entry->package);
+	if (used < 0 || (size_t)used >= sizeof(command)) {
+		return false;
+	}
+	if (!remove && entry->requires[0] != '\0') {
+		char requires[sizeof(entry->requires)];
+		snprintf(requires, sizeof(requires), "%s", entry->requires);
+		char *save = NULL;
+		for (char *token = strtok_r(requires, " ", &save); token != NULL;
+				token = strtok_r(NULL, " ", &save)) {
+			if (!kx_appmgr_package_valid(token)) {
+				return false;
+			}
+			int written = snprintf(command + used, sizeof(command) - used,
+				" %s", token);
+			if (written < 0 || (size_t)written >= sizeof(command) - used) {
+				return false;
+			}
+			used += written;
+		}
+	}
 	kx_spawn(command);
+	return true;
+}
+
+bool kx_appmgr_upgrade(void) {
+	kx_spawn("keynux-pkg --no-wait upgrade");
+	return true;
+}
+
+bool kx_appmgr_refresh(void) {
+	kx_spawn("keynux-pkg --no-wait refresh");
 	return true;
 }

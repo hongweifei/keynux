@@ -199,7 +199,6 @@ install_base() {
     fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
     pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
     noto-fonts ttf-dejavu xcursor-themes sudo nano polkit openssh \
-    moonlight-qt qt6-wayland tailscale easytier \
     dosfstools e2fsprogs util-linux
   # 仓库缺少 wvkbd 时，允许直接安装预编译包；未提供时仍尝试仓库安装。
   if [ -n "${KEYNUX_WVKBD_PKG:-}" ]; then
@@ -211,6 +210,22 @@ install_base() {
     log "已安装 wvkbd"
   else
     log "当前仓库没有 wvkbd，镜像跳过屏幕键盘"
+  fi
+}
+
+remove_optional_features() {
+  log "移除基础镜像中的可选功能"
+  local package
+  local present=()
+  for package in moonlight-qt tailscale easytier easytier-core easytier-cli; do
+    if arch-chroot "$ROOT" pacman -Q "$package" >/dev/null 2>&1; then
+      present+=("$package")
+    fi
+  done
+  if [ "${#present[@]}" -gt 0 ]; then
+    # 旧 rootfs 中的 keynux-network 仍依赖这些包；先忽略依赖移除，
+    # 随后 build_packages 会安装不再依赖可选功能的版本。
+    arch-chroot "$ROOT" pacman -Rdd --noconfirm "${present[@]}"
   fi
 }
 
@@ -227,6 +242,7 @@ create_user() {
 build_packages() {
   log "在 chroot 内构建 Keynux 包"
   mkdir -p "$ROOT/home/keynux/keynux"
+  rm -rf "$ROOT/home/keynux/keynux/packages"
   cp -a "$KEYNUX_SRC"/{src,include,third_party,data,packages,meson.build} "$ROOT/home/keynux/keynux/"
   cat > "$ROOT/home/keynux/keynux/build.sh" <<'INNER'
 set -euo pipefail
@@ -238,8 +254,10 @@ for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keyn
     echo "已安装 $pkg，跳过"
     continue
   fi
+  rm -f "$pkg"/"$pkg"-*.pkg.tar.*
   su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -f --noconfirm"
-  pacman -U --noconfirm "$pkg"/"$pkg"-*.pkg.tar.*
+  package_file=$(ls -1 "$pkg"/"$pkg"-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -n1)
+  pacman -U --noconfirm "$package_file"
 done
 INNER
   arch-chroot "$ROOT" env KEYNUX_SKIP_INSTALLED="${KEYNUX_SKIP_INSTALLED:-0}" bash /home/keynux/keynux/build.sh
@@ -370,6 +388,7 @@ stage_profiles
 prepare_rootfs
 mount_chroot
 install_base
+remove_optional_features
 create_user
 install_kernel_package
 build_packages

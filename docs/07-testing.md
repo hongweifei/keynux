@@ -46,7 +46,7 @@ sh tests/device-profiles.sh   # 平台字段、机型字段、设备树源、面
 sh tests/boot.sh              # 启动分区备份、恢复、提交、回退与 DTB 规范化
 sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-run
 sh tests/update-apply.sh      # 更新器与启动事务的成功/失败编排
-sh tests/package-manager.sh   # 清单、安装、卸载、权限拒绝、并发与断连
+sh tests/package-manager.sh   # 清单、安装、卸载、更新、权限拒绝、并发与断连
 sh tests/app-profiles.sh       # 画像覆盖、语法、启动注入与专用配置
 sh tests/swap.sh               # zram、交换文件、服务依赖与打包声明
 sh tests/packages.sh           # 系统包拆分、元包依赖、构建顺序与更新清单
@@ -64,11 +64,13 @@ sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共�
 
 `tests/device-profiles.sh` 验证 51 项：平台 id 与文件名一致、平台字段完整、分区与引导偏移为整数、卷标符合 FAT 限制、内核与面板源码目录存在；机型 id 唯一、必填字段完整、不包含平台字段、`platform` 可解析、厂商目录从平台继承、DTS 与面板固件存在、别名均为 DTB，以及四个机型的摇杆标记。
 
-`tests/packages.sh` 验证 63 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-cli` 的入口与桌面项安装、`keynux-network` 的 Tailscale 与 EasyTier 命令、服务单元与桌面项、`easytier` 包与镜像预编译包支持、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
+`tests/packages.sh` 验证 68 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-cli` 的入口与桌面项安装、`keynux-network` 的 Tailscale 与 EasyTier 命令、可选依赖、服务单元与桌面项、增强功能分类与显式顺序、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序与可选功能清理、更新清单与状态查询。
+
+`tests/package-manager.sh` 验证 25 项：清单分类、`order` 排序与附加依赖输出、安装与卸载、安装与更新前刷新索引、全部更新与按包名更新、核心包与未安装包的更新拒绝、非法包名与仓库缺失、并发保护、搜索、刷新与断连。
 
 `tests/cli.sh` 验证 60 项：版本与 `status --plain` 字段、总览文本、关于信息、诊断的通过与失败分支、缺少公钥时的警告与退出码、空间不足与低电量判定、各子命令转发与选项保留、`tailnet` 默认状态与登录转发、`easytier` 默认状态与配置转发、帮助、未知命令与桌面项。
 
-`tests/services.sh` 验证 16 项：登记表解析、六项服务状态、启停、开机自启、未安装服务与非法编号。
+`tests/services.sh` 验证 17 项：登记表解析、六项服务状态、启停、开机自启、未安装服务与非法编号。
 
 `tests/tailnet.sh` 验证 10 项：未运行提示、`up` 启动服务并传递认证密钥、登录地址查询、`ip`、`down` 保留登录状态、`enable` 自启、无密钥二维码授权与未知命令。
 
@@ -81,8 +83,6 @@ sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共�
 `tests/boot.sh` 验证 19 项：启动分区严格校验、机型缺少平台时拒绝严格校验、按 `/etc/keynux/platform` 过滤其他平台机型、已安装平台没有机型时拒绝校验、`begin` 备份内核与模块、安装中断后的 `recover`、`commit` 后的扁平 DTB 与别名规范化、`rollback`、缺少规范设备树时拒绝提交，以及核心文件损坏时从回退备份恢复。
 
 `tests/update-apply.sh` 验证 6 项：更新前调用 `begin`、更新后调用 `commit`、成功写入版本状态、提交失败返回非零、失败后调用 `abort` 且不写入当前版本。
-
-`tests/package-manager.sh` 在临时目录编译服务与命令行，用伪造 pacman 维护仓库与已安装集合，不接触宿主系统的包数据库。覆盖 18 项：套接字就绪、初始状态、清单读取、安装落地、卸载移除、核心包拒绝、非清单包拒绝、非法包名、仓库缺失、并发拒绝、慢任务回收、搜索、刷新与断连。
 
 通过标准：编译无警告（`-Dwerror=true` 下构建成功），脚本无 shellcheck error 级问题。`SC2086` 一类的 word splitting 提示按实际风险逐条处理。
 

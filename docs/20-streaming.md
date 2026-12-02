@@ -1,6 +1,6 @@
 # 游戏串流
 
-Keynux 集成 Moonlight Qt，作为 Sunshine 或 NVIDIA GameStream 的客户端。H700 负责解码与显示，PC 负责运行游戏。
+Keynux 集成 Moonlight Qt，作为 Sunshine 或 NVIDIA GameStream 的客户端。Moonlight 作为“增强”功能由用户安装，基础镜像不预装；H700 负责解码与显示，PC 负责运行游戏。
 
 ## 组成
 
@@ -20,7 +20,7 @@ Keynux 集成 Moonlight Qt，作为 Sunshine 或 NVIDIA GameStream 的客户端�
 ## H700 侧
 
 1. 在设置中心连接 Wi-Fi，确认 `keynux-net status` 显示已连接。
-2. 打开启动器，选择 `Moonlight`。
+2. 打开“应用管理”，在“增强”分类安装 `Moonlight 串流`；安装完成后返回启动器，选择 `Moonlight`。
 3. 选择 `Add Host`，输入 PC 的局域网地址。
 4. 主机出现在列表后开始配对，Moonlight 显示四位 PIN。
 5. 在 PC 的 Sunshine Web 管理页输入 PIN，完成配对。

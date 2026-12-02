@@ -18,8 +18,8 @@
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
 | 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA、Tailscale 与 EasyTier 的运行状态与开机自启；SSH 默认关闭 |
-| 游戏串流 | 已集成 | Moonlight Qt 6.2.0 与 Qt 6 Wayland 随镜像安装，应用清单提供入口，640x480 画像与 Sunshine 配对流程见 `docs/20-streaming.md` |
-| 异地组网 | 已集成 | Tailscale 与 EasyTier 随镜像安装，网络服务页分别管理守护进程，启动器提供两个“异地组网”入口，`keynux tailnet` 与 `keynux easytier` 完成登录或配置、状态和地址查看；见 `docs/21-netmesh.md` |
+| 游戏串流 | 可选增强 | Moonlight Qt 与 Qt 6 Wayland 归入“增强”分类，由用户在应用管理中安装；应用清单提供入口，640x480 画像与 Sunshine 配对流程见 `docs/20-streaming.md` |
+| 异地组网 | 可选增强 | Tailscale 与 EasyTier 归入“增强”分类，由用户按需安装；网络服务页分别管理守护进程，启动器提供两个“异地组网”入口，`keynux tailnet` 与 `keynux easytier` 完成登录或配置、状态和地址查看；见 `docs/21-netmesh.md` |
 | 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
 | 多机型支持 | 已实现 | 平台描述负责架构、根文件系统、内核包、分区几何与引导链参数，机型描述只保留 DTB、面板与输入差异；运行时按 `keynux-dt-id` 加载机型参数 |
 | 系统更新 | 已实现 | 离线签名包校验、机型过滤、p1 启动分区事务、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
@@ -38,15 +38,15 @@
 7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
 8. **平台与机型描述**：`data/platforms/*.conf` 保存架构、SoC、设备树厂商目录、根文件系统、内核包、启动分区几何、卷标、console 与 U-Boot 偏移；`data/devices/*.conf` 通过 `platform` 引用平台，只保存 DTB、U-Boot 回退别名、面板、是否带摇杆、默认分辨率与指针参数。构建时按平台装配 DTB，U-Boot 按 `FDTDIR /dtbs` 选择设备树，之后按设备树标识应用 profile，再叠加系统与用户配置。
 9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型；安装前由 `keynux-boot begin` 备份 `/boot` 与当前模块，安装后规范化 DTB、校验 `extlinux.conf` 并提交。旧包缓存、`/etc/keynux` 与启动分区备份支持回退，未完成事务由开机服务恢复。
-10. **包管理与应用管理**：`keynux-pkgd` 以 root 运行，向用户组开放的 Unix 套接字提供安装、卸载、搜索与刷新；`keynux-pkg` 是命令行客户端，应用管理页读取同一清单并提交任务。服务只接受合法包名与清单内应用，保护 Keynux 与平台核心包；系统核心更新继续由 `keynux-update` 的离线签名包完成。
+10. **包管理与应用管理**：`keynux-pkgd` 以 root 运行，向用户组开放的 Unix 套接字提供安装、卸载、更新、搜索与刷新；`keynux-pkg` 是命令行客户端，应用管理页读取同一清单并提交任务。服务只接受合法包名与清单内应用，保护 Keynux 与平台核心包；系统核心更新继续由 `keynux-update` 的离线签名包完成。
 11. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
 12. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
 13. **内存交换**：`keynux-swap.service` 在图形会话前启用 zram 与低优先级交换文件；zram 按内存比例分配并使用 zstd，交换文件仅在 zram 用尽后承担换出。
 14. **网络服务管理**：`data/network/services.conf` 登记首批网络服务，`keynux-service` 查询状态并通过 `sudo -n systemctl` 启停与设置开机自启；设置中心第 9 行提供图形入口，只操作登记表内的单元。
 15. **系统包拆分**：`keynux-system` 作为元包，启动、网络、服务、电源、交换、更新与机型描述分别由职责更窄的包提供；组件包替换旧单体包，镜像构建与离线更新清单按拆包后的顺序处理。
 16. **产品化入口**：`keynux` 把版本、机型、平台、网络、电量、存储、服务、更新与桌面状态汇总为一页总览，`keynux doctor` 给出可执行的检查结论；底层能力仍由各自命令负责。入口不复制系统更新的签名校验与软件包服务的事务逻辑，只做分派与展示。启动器通过 `keynux.desktop` 提供“系统”入口，SSH 会话使用同一套命令。
-17. **游戏串流**：镜像内置 Moonlight Qt 与 Qt 6 Wayland 插件，启动器直接列出 Moonlight；`moonlight.conf` 画像固定 640x480 下的 Qt 缩放与 SDL Wayland 输出，配对与串流由 Moonlight 自己管理，Keynux 不介入视频解码与输入转发。
-18. **异地组网**：Tailscale 与 EasyTier 作为两个网络服务登记项，由设置中心分别启停与设置开机自启；`keynux-tailnet` 封装 Tailscale 登录、地址查询与断开，`keynux-easytier` 封装 EasyTier 网络名称与密码写入、地址查询与断开，启动器提供两个终端入口。两端加入同一虚拟网络后，Moonlight 用 PC 在该网络中的地址手动添加主机，不依赖公网 IP 或路由器端口映射。
+17. **游戏串流**：Moonlight Qt 与 Qt 6 Wayland 不进入基础镜像，用户在“应用管理”的“增强”分类安装后，启动器列出 Moonlight；`moonlight.conf` 画像固定 640x480 下的 Qt 缩放与 SDL Wayland 输出，配对与串流由 Moonlight 自己管理，Keynux 不介入视频解码与输入转发。
+18. **异地组网**：Tailscale 与 EasyTier 不进入基础镜像，用户在“应用管理”的“增强”分类按需安装；安装后作为两个网络服务登记项，由设置中心分别启停与设置开机自启。`keynux-tailnet` 封装 Tailscale 登录、地址查询与断开，`keynux-easytier` 封装 EasyTier 网络名称与密码写入、地址查询与断开，启动器提供两个终端入口。两端加入同一虚拟网络后，Moonlight 用 PC 在该网络中的地址手动添加主机，不依赖公网 IP 或路由器端口映射。
 
 ## 目录结构
 
@@ -172,7 +172,7 @@ sh tests/image-build.sh
 | 实体键盘 Y / F1 | 首页无窗口时打开启动器；启动器打开时关闭 |
 | X（首页无窗口） | 打开游戏库 |
 | 启动器“设置” | 打开设置中心；方向键选行，←/→ 调整，A 切换，B 返回启动器 |
-| 设置第 8 行“应用管理” | 打开应用管理；A 安装/卸载，X 刷新，Y 切换已安装/全部，L1/R1 翻页，B 返回设置 |
+| 设置第 8 行“应用管理” | 打开应用管理；A 安装/卸载，START 更新已安装的增强功能，X 刷新，Y 切换已安装/全部，L1/R1 翻页，B 返回设置 |
 | 设置第 9 行“网络服务” | 打开网络服务；A 启动/停止，Y 开机自启，X 刷新，L1/R1 翻页，B 返回设置 |
 
 完整键码与状态机见 `docs/02-input-and-keys.md`。实体 X/Y 的丝印顺序与内核上报相反，配置项 `swap_xy=true` 已按丝印校正。屏幕键盘以 layer-shell 图层覆盖在应用之上，键盘区域出现时顶栏与启动器入口保持可用。
@@ -210,6 +210,6 @@ sh tests/image-build.sh
 - 屏幕键盘依赖 `wvkbd`，首次启动前需确认该包可用。
 - 系统更新依赖可写根、pacman 缓存中的旧包与已部署的更新公钥；p1 启动分区在运行时挂载到 `/boot`，由 `keynux-boot` 事务化更新。当前采用单根分区，A/B 分区列入后续规划。
 - 启动分区挂载与开机恢复服务随镜像发布；旧镜像需要重新构建，或手动写入 `/etc/fstab` 并启用 `keynux-boot-recover.service`。
-- 应用管理从 Arch 软件仓库安装应用；Keynux 与平台核心包的升级不走应用管理，只走 `keynux-update` 的离线签名包。首次安装需要可用网络与已同步的 pacman 数据库。
+- 应用管理从 Arch 软件仓库安装应用与增强功能；Keynux 与平台核心包的升级不走应用管理，只走 `keynux-update` 的离线签名包。首次安装需要可用网络与已同步的 pacman 数据库。
 - 网络服务页只管理登记表内的单元；Samba、VNC、DLNA 需要先安装对应软件包，未安装时界面只显示状态与包名。SSH 默认关闭，启用后使用系统账户密码，默认密码应立即修改。
 - 机型描述中的面板与设备树由内核包提供；profile 仅覆盖参数，设备树文件随内核包安装。

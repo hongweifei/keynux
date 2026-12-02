@@ -26,6 +26,8 @@ mkdir -p "$UNITS"
 : > "$UNITS/sshd.service.active"
 : > "$UNITS/sshd.service.enabled"
 : > "$LOG"
+: > "$WORK/easytier-core"
+chmod +x "$WORK/easytier-core"
 
 cat > "$PROGRAM" <<'EOF'
 #!/bin/sh
@@ -61,6 +63,7 @@ EOF
 chmod +x "$PROGRAM"
 
 run() {
+	PATH="$WORK:$PATH" \
 	KEYNUX_SERVICES_CONF="$CONF" KEYNUX_SYSTEMCTL="$PROGRAM" \
 		KEYNUX_SUDO= KEYNUX_FAKE_UNITS="$UNITS" \
 		KEYNUX_FAKE_LOG="$LOG" sh "$CLI" "$@"
@@ -104,6 +107,9 @@ check "stop 停止 SSH" \
 	"$(run --plain status ssh | awk -F '\t' '{ print $6 }')" "0"
 
 printf '== 边界\n'
+rm -f "$WORK/easytier-core"
+check "EasyTier 未安装时显示未安装" \
+	"$(run --plain status easytier | awk -F '\t' '{ print $5 }')" "0"
 if run start vnc >/dev/null 2>&1; then
 	bad "未安装服务拒绝启动"
 else

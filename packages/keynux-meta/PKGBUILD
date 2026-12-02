@@ -1,7 +1,7 @@
 # 元包：一次拉齐运行 Keynux 所需组件
 pkgname=keynux-meta
 pkgver=0.4.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Keynux 发行版基础组件集合"
 arch=('any')
 url="https://keynux.invalid"
@@ -9,8 +9,7 @@ license=('MIT')
 depends=('keynux-wm' 'keynux-session' 'keynux-system' 'keynux-pkg' 'keynux-panel-firmware' 'foot'
          'pipewire' 'pipewire-pulse' 'wireplumber' 'seatd' 'iwd'
          'xorg-xwayland' 'noto-fonts' 'noto-fonts-cjk' 'ttf-dejavu'
-         'fcitx5' 'fcitx5-chinese-addons' 'fcitx5-gtk' 'fcitx5-qt'
-         'moonlight-qt' 'qt6-wayland' 'tailscale' 'easytier')
+         'fcitx5' 'fcitx5-chinese-addons' 'fcitx5-gtk' 'fcitx5-qt')
 optdepends=('wvkbd: 屏幕键盘')
 source=()
 

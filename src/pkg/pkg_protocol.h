@@ -14,8 +14,10 @@ struct kx_pkg_catalog_entry {
 	char id[32];
 	char name[64];
 	char package[64];
+	char requires[96];
 	char comment[96];
 	char category[24];
+	int order;
 };
 
 /* 包名只允许 Arch 包名常用字符，禁止选项注入与路径片段。 */

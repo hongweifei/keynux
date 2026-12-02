@@ -169,6 +169,7 @@ static void parse_catalog_file(const char *path, const char *fallback_id,
 		return;
 	}
 	snprintf(entry->id, sizeof(entry->id), "%s", fallback_id);
+	entry->order = 1000;
 	char line[512];
 	while (fgets(line, sizeof(line), file) != NULL) {
 		trim(line);
@@ -190,23 +191,28 @@ static void parse_catalog_file(const char *path, const char *fallback_id,
 			snprintf(entry->name, sizeof(entry->name), "%s", value);
 		} else if (strcmp(key, "package") == 0) {
 			snprintf(entry->package, sizeof(entry->package), "%s", value);
+		} else if (strcmp(key, "requires") == 0) {
+			snprintf(entry->requires, sizeof(entry->requires), "%s", value);
 		} else if (strcmp(key, "comment") == 0) {
 			snprintf(entry->comment, sizeof(entry->comment), "%s", value);
 		} else if (strcmp(key, "category") == 0) {
 			snprintf(entry->category, sizeof(entry->category), "%s", value);
+		} else if (strcmp(key, "order") == 0) {
+			entry->order = atoi(value);
 		}
 	}
 	fclose(file);
 	kx_pkg_clean_field(entry->id);
 	kx_pkg_clean_field(entry->name);
 	kx_pkg_clean_field(entry->package);
+	kx_pkg_clean_field(entry->requires);
 	kx_pkg_clean_field(entry->comment);
 	kx_pkg_clean_field(entry->category);
 }
 
 static int category_rank(const char *category) {
 	static const char *const order[] = {
-		"网络", "影音", "图形", "办公", "工具",
+		"增强", "网络", "影音", "图形", "办公", "工具",
 		"游戏", "开发", "系统", "其他",
 	};
 	for (size_t i = 0; i < sizeof(order) / sizeof(order[0]); i++) {
@@ -223,6 +229,9 @@ static int compare_entries(const void *left, const void *right) {
 	int category = category_rank(a->category) - category_rank(b->category);
 	if (category != 0) {
 		return category;
+	}
+	if (a->order != b->order) {
+		return a->order - b->order;
 	}
 	return strcmp(a->name, b->name);
 }

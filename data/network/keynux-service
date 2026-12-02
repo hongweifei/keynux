@@ -63,7 +63,10 @@ entry_for_id() {
 }
 
 unit_installed() {
-	"$SYSTEMCTL" cat "$1" >/dev/null 2>&1
+	"$SYSTEMCTL" cat "$1" >/dev/null 2>&1 || return 1
+	if [ "$1" = "easytier.service" ]; then
+		command -v "${KEYNUX_EASYTIER:-easytier-core}" >/dev/null 2>&1
+	fi
 }
 
 unit_active() {

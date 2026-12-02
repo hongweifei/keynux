@@ -15,7 +15,7 @@ Keynux 用一张系统级登记表管理常用的网络服务。图形界面与 
 
 登记表位于 `/etc/keynux/services.conf`，源文件是 `data/network/services.conf`。每行使用 `|` 分隔：编号、名称、单元、软件包、端口、说明。编号只允许小写字母、数字与连字符；单元只允许 systemd 单元名字符。
 
-Tailscale 与 EasyTier 在登记表中只负责守护进程的启停与开机自启；Tailscale 的登录、地址与断开由 `keynux-tailnet` 完成，EasyTier 的网络名称、密码、共享节点、地址与重连由 `keynux-easytier` 完成。完整流程见 `docs/21-netmesh.md`。
+Tailscale 与 EasyTier 在登记表中只负责守护进程的启停与开机自启；两个包属于“增强”分类，未安装时服务页把对应项显示为不可用。Tailscale 的登录、地址与断开由 `keynux-tailnet` 完成，EasyTier 的网络名称、密码、共享节点、地址与重连由 `keynux-easytier` 完成。完整流程见 `docs/21-netmesh.md`。
 
 ## 权限边界
 
@@ -79,7 +79,7 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 
 ## 测试
 
-`tests/services.sh` 使用假 systemctl 覆盖登记表解析、状态读取、启停、开机自启、未安装服务与非法编号，共 16 项。QEMU 冒烟新增 7 项，验证设置第 9 行进入、登记表 6 项、默认焦点 SSH、安装状态读取、刷新、返回设置中心与返回启动器。
+`tests/services.sh` 使用假 systemctl 覆盖登记表解析、状态读取、启停、开机自启、未安装服务与非法编号，共 17 项。QEMU 冒烟新增 7 项，验证设置第 9 行进入、登记表 6 项、默认焦点 SSH、安装状态读取、刷新、返回设置中心与返回启动器。
 
 真实镜像中还应验证：
 

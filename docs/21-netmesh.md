@@ -1,6 +1,6 @@
 # 异地组网
 
-异地组网让 H700 与 PC 不在同一局域网时仍能建立虚拟局域网，并把这条连接用于 Moonlight 串流。Keynux 同时集成 Tailscale 与 EasyTier：Tailscale 使用账号与 tailnet 管理设备，EasyTier 使用网络名称与网络密码，不依赖账号体系。两者都随镜像安装，网络服务页分别登记为第 5、6 项，按需要启用其中一种。
+异地组网让 H700 与 PC 不在同一局域网时仍能建立虚拟局域网，并把这条连接用于 Moonlight 串流。Keynux 同时集成 Tailscale 与 EasyTier：Tailscale 使用账号与 tailnet 管理设备，EasyTier 使用网络名称与网络密码，不依赖账号体系。两者作为“增强”功能由用户在应用管理中按需安装，网络服务页分别登记为第 5、6 项，按需要启用其中一种。
 
 ```mermaid
 flowchart LR
@@ -35,6 +35,8 @@ flowchart LR
 | `data/apps/easytier.app` | 应用管理中的 EasyTier 条目 |
 
 网络服务页可以启动、停止和设置开机自启。Tailscale 的登录与地址查看在“异地组网”应用内完成；EasyTier 的网络名称、密码与共享节点也在对应应用内配置。
+
+两个后端不进入基础镜像。首次使用前，在“应用管理”的“增强”分类安装对应的“异地组网”条目；安装完成后，`keynux-tailnet`、`keynux-easytier` 与 `tailscaled.service`、`easytier.service` 才具备可执行文件。后续在同一界面按 START 更新已安装的增强功能。
 
 ## Tailscale
 

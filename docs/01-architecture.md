@@ -107,7 +107,7 @@ flowchart TB
 | `src/ui/ui_power.c` | 电源菜单、电池摘要、休眠/重启/关机确认 | LVGL Flex、`power.h` |
 | `src/ui/ui_settings.c` | 设置中心、行式参数调整、即时应用与用户配置保存 | LVGL Flex、`config`、`layout`、`view` |
 | `src/ui/ui_appmgr.c` | 应用清单浏览、安装/卸载确认框、分页与任务轮询 | LVGL Flex |
-| `src/ui/appmgr_client.c` | 读取应用清单与软件包状态，校验包名并提交动作 | `pkg.h`、`keynux-pkg` |
+| `src/ui/appmgr_client.c` | 读取应用清单与软件包状态，校验包名并提交安装、卸载或更新动作 | `pkg.h`、`keynux-pkg` |
 | `src/ui/ui_services.c` | 网络服务列表、焦点、分页与状态提示 | LVGL Flex |
 | `src/ui/services_client.c` | 读取服务登记表状态，提交启停与开机自启动作 | `keynux-service` |
 | `src/pkg/pkgd.c` | root 软件包服务：请求校验、pacman 任务、状态与日志 | Unix socket、`pacman` |

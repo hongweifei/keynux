@@ -22,6 +22,7 @@ static void usage(void) {
 		"  search <关键词>        搜索软件仓库\n"
 		"  install <包名...>      安装软件包\n"
 		"  remove <包名...>       卸载应用清单中的软件包\n"
+		"  upgrade [包名...]      更新已安装的可选功能\n"
 		"  refresh                刷新软件仓库索引\n"
 		"  log                    查看最近操作日志\n"
 		"\n选项：\n"
@@ -358,12 +359,33 @@ int main(int argc, char **argv) {
 			fprintf(stderr, "错误：%s 需要包名\n", command);
 			return 2;
 		}
-		if (argc - index > 8) {
-			fprintf(stderr, "错误：一次最多处理 8 个软件包\n");
+		if (argc - index > 16) {
+			fprintf(stderr, "错误：一次最多处理 16 个软件包\n");
 			return 2;
 		}
 		size_t used = snprintf(request, sizeof(request), "%s",
 			strcmp(command, "install") == 0 ? "INSTALL" : "REMOVE");
+		for (int i = index; i < argc; i++) {
+			if (!kx_pkg_name_valid(argv[i])) {
+				fprintf(stderr, "错误：包名不合法：%s\n", argv[i]);
+				return 2;
+			}
+			int written = snprintf(request + used,
+				sizeof(request) - used, "\t%s", argv[i]);
+			if (written < 0 || (size_t)written >= sizeof(request) - used) {
+				fprintf(stderr, "错误：请求过长\n");
+				return 2;
+			}
+			used += (size_t)written;
+		}
+		return submit(request, true);
+	}
+	if (strcmp(command, "upgrade") == 0) {
+		if (argc - index > 16) {
+			fprintf(stderr, "错误：一次最多处理 16 个软件包\n");
+			return 2;
+		}
+		size_t used = snprintf(request, sizeof(request), "UPGRADE");
 		for (int i = index; i < argc; i++) {
 			if (!kx_pkg_name_valid(argv[i])) {
 				fprintf(stderr, "错误：包名不合法：%s\n", argv[i]);
