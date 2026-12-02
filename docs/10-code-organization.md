@@ -15,7 +15,7 @@ src/
   pkg/                root 软件包服务、协议、清单工具与 keynux-pkg 客户端
   ipc/                Unix 套接字服务与 keynuxctl
 include/keynux/       按领域拆分的公共接口
-data/session/         会话脚本、应用画像、systemd 单元
+data/session/         会话脚本、应用画像、应用专用配置、systemd 单元
 data/apps/            应用清单（.app）
 data/pkg/             软件包服务 systemd 单元
 data/network/         iwd、BlueZ、UHID 配置

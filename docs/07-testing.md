@@ -19,12 +19,12 @@ ninja -C build
 
 sh -n data/session/keynux-session data/session/keynux-launch \
       data/update/keynux-update tests/smoke.sh tests/device-profiles.sh \
-      tests/update-check.sh tests/package-manager.sh
+      tests/update-check.sh tests/package-manager.sh tests/app-profiles.sh
 bash -n image/build-image.sh
 shellcheck data/session/keynux-session data/session/keynux-launch \
            data/update/keynux-update image/build-image.sh tests/smoke.sh \
            tests/device-profiles.sh tests/update-check.sh \
-           tests/package-manager.sh
+           tests/package-manager.sh tests/app-profiles.sh
 ```
 
 机型描述与更新清单可以独立于合成器验证：
@@ -33,7 +33,10 @@ shellcheck data/session/keynux-session data/session/keynux-launch \
 sh tests/device-profiles.sh   # 字段、设备树源、面板固件、摇杆标记
 sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-run
 sh tests/package-manager.sh   # 清单、安装、卸载、权限拒绝、并发与断连
+sh tests/app-profiles.sh       # 画像覆盖、语法、启动注入与专用配置
 ```
+
+`tests/app-profiles.sh` 验证 31 项：8 个首批应用都有画像，画像语法正确，`keynux-launch` 按命令名加载画像并拒绝越界名称，版本化命令回退到主画像，Firefox、Chromium、VLC 的关键环境变量已导出，mpv 与 htop 使用系统配置路径。
 
 `tests/package-manager.sh` 在临时目录编译服务与命令行，用伪造 pacman 维护仓库与已安装集合，不接触宿主系统的包数据库。覆盖 18 项：套接字就绪、初始状态、清单读取、安装落地、卸载移除、核心包拒绝、非清单包拒绝、非法包名、仓库缺失、并发拒绝、慢任务回收、搜索、刷新与断连。
 
@@ -283,9 +286,15 @@ DISPLAY=:0 xterm -geometry 160x60   # 超尺寸窗口，用于验证缩放
 | 应用 | 启动方式 | 通过标准 |
 | --- | --- | --- |
 | foot | 启动器“终端” | 打开、输入、切换正常 |
-| Chromium | `keynux-launch chromium --force-device-scale-factor=1` | 页面可读，滚动流畅，地址栏可输入 |
-| Firefox | `keynux-launch firefox` | 同上，内存不超过 400MB |
+| Firefox | 启动器或 `keynux-launch firefox` | 页面可读，地址栏可输入，内存不超过 400MB |
+| Thunderbird | 启动器或 `keynux-launch thunderbird` | 账户页可读，邮件列表可滚动 |
+| Chromium | `keynux-launch chromium` | 页面可读，滚动流畅，地址栏可输入 |
 | mpv | `keynux-launch mpv <文件>` | 480p 30fps 保持 30fps，硬解可用时 CPU 低于 40% |
+| VLC | 启动器或 `keynux-launch vlc` | 控件不越界，播放与字幕菜单可操作 |
+| Kodi | 启动器或 `keynux-launch kodi` | GLES 初始化，主菜单可导航，播放正常 |
+| GIMP | 启动器或 `keynux-launch gimp` | 工具箱与画布不被裁切，菜单可打开 |
+| LibreOffice | 启动器或 `keynux-launch libreoffice` | 启动中心与文档窗口可读，菜单可打开 |
+| htop | 启动器或 `keynux-launch htop` | 640 宽下两列仪表完整，进程列表可滚动 |
 | RetroArch | `keynux-launch retroarch` | 菜单可导航，游戏 60fps |
 | Wine (FEX/box86) | `KEYNUX_PROFILE=wine keynux-launch wine <程序>` | 能进入窗口，操作可响应 |
 | X11 工具 | `DISPLAY=:0 xterm` | 窗口进入标签管理 |

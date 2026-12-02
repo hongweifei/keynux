@@ -31,6 +31,10 @@ package() {
     install -Dm644 "$profile" \
       "$pkgdir/etc/keynux/profiles/$(basename "$profile")"
   done
+  install -Dm644 "$KEYNUX_SRC/data/session/apps/mpv/mpv.conf" \
+    "$pkgdir/etc/keynux/apps/mpv/mpv.conf"
+  install -Dm644 "$KEYNUX_SRC/data/session/apps/htoprc" \
+    "$pkgdir/etc/keynux/apps/htoprc"
   install -Dm644 "$KEYNUX_SRC/data/session/keynux.service" \
     "$pkgdir/usr/lib/systemd/system/keynux.service"
 }

@@ -500,6 +500,15 @@ void kx_ui_overlay_update(struct kx_ui *ui) {
 	lv_label_set_text_fmt(ui->launcher_hint, "%d / %d", ui->page + 1, pages);
 }
 
+static void launch_external_app(const struct kx_app *app) {
+	char command[1200];
+	snprintf(command, sizeof(command),
+		"if command -v keynux-launch >/dev/null 2>&1; then "
+		"KEYNUX_PROFILE=%s keynux-launch %s; else %s; fi",
+		app->profile, app->exec, app->exec);
+	kx_spawn(command);
+}
+
 void kx_ui_overlay_launch(struct kx_ui *ui) {
 	int index = ui->page * KX_UI_PAGE_SIZE + ui->focus;
 	if (ui->launcher_mode == KX_LAUNCHER_GAMES) {
@@ -536,7 +545,7 @@ void kx_ui_overlay_launch(struct kx_ui *ui) {
 		return;
 	}
 	ui->launcher_open = false;
-	kx_spawn(list->apps[index].exec);
+	launch_external_app(&list->apps[index]);
 	kx_ui_update_all(ui->server);
 }
 

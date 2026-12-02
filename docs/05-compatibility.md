@@ -42,7 +42,9 @@
 | Java (Swing/JavaFX) | 追加 `-Dsun.java2d.uiScale=1` | 默认使用系统 DPI |
 | 旧 X11 程序 | `L1 + X` 切到 `fit` | 只在客户端忽略尺寸约束时使用 |
 
-画像文件位于 `/etc/keynux/profiles/<命令名>.conf`，由 `keynux-launch` 按命令名自动加载；显式指定用 `KEYNUX_PROFILE=<名字>`。仓库内提供 `firefox`、`chromium`、`wine`、`retroarch` 四份示例。
+画像文件位于 `/etc/keynux/profiles/<命令名>.conf`，由 `keynux-launch` 按命令名自动加载；显式指定用 `KEYNUX_PROFILE=<名字>`，画像目录可用 `KEYNUX_PROFILE_DIR` 覆盖。仓库为 Firefox、Thunderbird、mpv、VLC、Kodi、GIMP、LibreOffice、htop 各提供一份画像，并保留 `chromium`、`wine`、`retroarch` 三份通用画像。
+
+启动器扫描 `.desktop` 后统一把外部应用交给 `keynux-launch`，终端应用从 `foot -e` 后面的命令推断画像。`.desktop` 可以用 `X-Keynux-Profile=` 显式指定画像；带版本号的命令会回退到主画像。详细链路见 `docs/16-app-adaptation.md`。
 
 ## 强制缩放的适用边界
 
@@ -92,8 +94,14 @@ H700 是 ARM 平台，Windows 程序需要两层转换：
 | foot | 已验证 | 无头后端下完成标签切换与关闭联调 |
 | wvkbd | 已验证 | layer-shell 图层正确映射，退出后焦点回退到活动窗口 |
 | RetroArch | 待真机 | 使用 `wayland` 视频驱动与 `sdl2` 音频驱动 |
-| Firefox | 待真机 | `MOZ_ENABLE_WAYLAND=1`，1GB 内存下建议限制标签数量 |
-| Chromium | 待真机 | Ozone Wayland，需 `--force-device-scale-factor=1` |
-| mpv | 待真机 | `--gpu-context=wayland`，硬解依赖内核 V4L2 状态 |
+| Firefox | 待真机 | 画像启用 Wayland 与 1.2 倍字体；1GB 内存下建议限制标签数量 |
+| Thunderbird | 待真机 | 与 Firefox 共用 Gecko Wayland 与 1.2 倍字体 |
+| Chromium | 待真机 | Ozone Wayland，1.2 倍渲染缩放 |
+| mpv | 待真机 | `MPV_HOME` 使用系统配置，`gpu-context=wayland` 与 `hwdec=auto-safe` |
+| VLC | 待真机 | Qt Wayland 优先、X11 回退，1 倍控件与 110 DPI |
+| Kodi | 待真机 | SDL Wayland 与 GLES，适配 Panfrost |
+| GIMP | 待真机 | GTK 1 倍控件与字体，避免工具箱被裁切 |
+| LibreOffice | 待真机 | `SAL_USE_VCLPLUGIN=gtk3`，1 倍控件 |
+| htop | 待真机 | `HTOPRC` 使用 640x480 紧凑配置 |
 | Wine (box86/FEX) | 待真机 | 见上节预期 |
 | 传统 X11 工具（xterm、xeyes） | 待真机 | 验证 XWayland 链路 |

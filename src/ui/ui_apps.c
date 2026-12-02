@@ -54,7 +54,101 @@ static bool duplicate(const char *exec) {
 	return false;
 }
 
-static void add_app(const char *name, const char *exec, const char *comment) {
+static void copy_profile(const char *profile, char *out, size_t size) {
+	out[0] = '\0';
+	if (profile == NULL || *profile == '\0' || strlen(profile) >= size ||
+			strcmp(profile, ".") == 0 || strcmp(profile, "..") == 0 ||
+			(!isalnum((unsigned char)profile[0]) && profile[0] != '_')) {
+		return;
+	}
+	for (const unsigned char *cursor = (const unsigned char *)profile;
+			*cursor != '\0'; cursor++) {
+		if (!((*cursor >= 'a' && *cursor <= 'z') ||
+				(*cursor >= 'A' && *cursor <= 'Z') ||
+				(*cursor >= '0' && *cursor <= '9') ||
+				*cursor == '_' || *cursor == '-' || *cursor == '.')) {
+			return;
+		}
+	}
+	snprintf(out, size, "%s", profile);
+}
+
+static const char *next_exec_token(const char *cursor, char *token,
+		size_t size) {
+	if (cursor == NULL) {
+		return NULL;
+	}
+	while (*cursor == ' ' || *cursor == '\t') {
+		cursor++;
+	}
+	if (*cursor == '\0') {
+		return NULL;
+	}
+	size_t used = 0;
+	if (*cursor == '"' || *cursor == '\'') {
+		char quote = *cursor++;
+		while (*cursor != '\0' && *cursor != quote) {
+			if (*cursor == '\\' && cursor[1] != '\0') {
+				cursor++;
+			}
+			if (used + 1 < size) {
+				token[used++] = *cursor;
+			}
+			cursor++;
+		}
+		if (*cursor == quote) {
+			cursor++;
+		}
+	} else {
+		while (*cursor != '\0' && *cursor != ' ' && *cursor != '\t') {
+			if (*cursor == '\\' && cursor[1] != '\0') {
+				cursor++;
+			}
+			if (used + 1 < size) {
+				token[used++] = *cursor;
+			}
+			cursor++;
+		}
+	}
+	token[used] = '\0';
+	return cursor;
+}
+
+static void infer_profile(const char *command, char *out, size_t size) {
+	out[0] = '\0';
+	if (command == NULL || *command == '\0') {
+		return;
+	}
+	const char *cursor = command;
+	char token[128];
+	bool env = false;
+	while ((cursor = next_exec_token(cursor, token, sizeof(token))) != NULL) {
+		if (!env && strcmp(token, "env") == 0) {
+			env = true;
+			continue;
+		}
+		if (env) {
+			if (strcmp(token, "--") == 0) {
+				env = false;
+				continue;
+			}
+			if (token[0] == '-' || strchr(token, '=') != NULL) {
+				continue;
+			}
+		}
+		if (strcmp(token, "sh") == 0 || strcmp(token, "bash") == 0 ||
+				strcmp(token, "dash") == 0) {
+			return;
+		}
+		const char *base = strrchr(token, '/');
+		base = base != NULL ? base + 1 : token;
+		copy_profile(base, out, size);
+		return;
+	}
+}
+
+static void add_app(const char *name, const char *exec, const char *comment,
+		const char *profile) {
 	if (app_list.count >= KX_UI_MAX_APPS || name == NULL || exec == NULL ||
 			*name == '\0' || *exec == '\0' || duplicate(exec)) {
 		return;
@@ -64,6 +158,7 @@ static void add_app(const char *name, const char *exec, const char *comment) {
 	snprintf(app->exec, sizeof(app->exec), "%s", exec);
 	snprintf(app->comment, sizeof(app->comment), "%s",
 		comment != NULL ? comment : "应用");
+	copy_profile(profile, app->profile, sizeof(app->profile));
 }
 
 static void load_desktop(const char *path) {
@@ -75,6 +170,7 @@ static void load_desktop(const char *path) {
 	char local_name[64] = "";
 	char exec[384] = "";
 	char comment[96] = "";
+	char profile[32] = "";
 	bool no_display = false;
 	bool terminal = false;
 	bool application = false;
@@ -102,6 +198,10 @@ static void load_desktop(const char *path) {
 			snprintf(name, sizeof(name), "%s", line + 5);
 		} else if (strncmp(line, "Exec=", 5) == 0 && exec[0] == '\0') {
 			snprintf(exec, sizeof(exec), "%s", line + 5);
+		} else if (strncmp(line, "X-Keynux-Profile=",
+				sizeof("X-Keynux-Profile=") - 1) == 0) {
+			snprintf(profile, sizeof(profile), "%s",
+				line + sizeof("X-Keynux-Profile=") - 1);
 		} else if (strncmp(line, "Comment[zh_CN]=", 15) == 0) {
 			snprintf(comment, sizeof(comment), "%s", line + 15);
 		} else if (strncmp(line, "Comment=", 8) == 0 && comment[0] == '\0') {
@@ -121,13 +221,25 @@ static void load_desktop(const char *path) {
 	if (strcmp(exec, "foot --server") == 0 || strcmp(exec, "footclient") == 0) {
 		return;
 	}
+	char selected[32];
+	copy_profile(profile, selected, sizeof(selected));
+	if (selected[0] == '\0') {
+		const char *command = exec;
+		if (terminal) {
+			const char *marker = strstr(exec, "-e ");
+			if (marker != NULL) {
+				command = marker + 3;
+			}
+		}
+		infer_profile(command, selected, sizeof(selected));
+	}
 	const char *display_name = local_name[0] != '\0' ? local_name : name;
 	if (terminal) {
 		char wrapped[392];
 		snprintf(wrapped, sizeof(wrapped), "foot -e %s", exec);
-		add_app(display_name, wrapped, comment);
+		add_app(display_name, wrapped, comment, selected);
 	} else {
-		add_app(display_name, exec, comment);
+		add_app(display_name, exec, comment, selected);
 	}
 }
 
@@ -162,9 +274,9 @@ void kx_apps_reload(void) {
 	if (terminal == NULL || *terminal == '\0') {
 		terminal = "foot";
 	}
-	add_app("终端", terminal, "命令行");
-	add_app("设置", KX_UI_SETTINGS_EXEC, "显示、布局与指针");
-	add_app("应用管理", KX_UI_APPMGR_EXEC, "安装、卸载与更新");
+	add_app("终端", terminal, "命令行", "");
+	add_app("设置", KX_UI_SETTINGS_EXEC, "显示、布局与指针", "");
+	add_app("应用管理", KX_UI_APPMGR_EXEC, "安装、卸载与更新", "");
 
 	const char *home = getenv("HOME");
 	char user_dir[512];

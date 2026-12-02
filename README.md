@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | keynux-wm 合成器 | 已实现，可编译运行 | wlroots 0.20.2，标签布局、XWayland、缩放、LVGL 统一桌面、IPC |
 | keynux-input 交互层 | 已实现，可编译运行 | evdev 手柄、虚拟指针、和弦热键、屏幕键盘管理 |
-| 会话与启动器 | 已实现 | 环境注入、应用画像、systemd 单元 |
+| 会话与启动器 | 已实现 | 环境注入、8 个首批应用画像、统一 `keynux-launch` 包装与 systemd 单元 |
 | 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
 | 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、8 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
@@ -28,7 +28,7 @@
 2. **标签式窗口模型**：新窗口占满工作区成为新标签，L1+方向键即时切换；28px 顶栏常驻，内屏工作区为 640x452，外接 720p 为 1280x692。
 3. **统一渲染**：桌面界面全部由 LVGL 9.3 绘制，FreeType 加载 `KeynuxSans.otf`（Noto Sans CJK 子集）；顶栏、首页与启动器共用一套布局和基线，字形与垂直位置由字体统一提供。内屏字号为 12/16/24/40px，720p 输出按 1.5 倍使用 18/24/36/60px。
 4. **尺寸适配**：客户端按 640x480 布局；对未声明尺寸约束的旧程序，合成器将表面渲染到离屏缓冲，再等比缩放（`fit`）或拉伸至全屏（`stretch`）。
-5. **旧程序兼容**：启动时加载 XWayland，`keynux-launch` 按应用画像注入缩放与后端环境变量。
+5. **旧程序兼容**：启动时加载 XWayland，启动器把外部应用交给 `keynux-launch`，按 `.desktop` 命令、终端命令或 `X-Keynux-Profile` 加载画像并注入缩放与后端环境。
 6. **设置持久化**：设置中心直接修改运行时配置并立即应用，写入 `$XDG_CONFIG_HOME/keynux/keynux.conf` 或 `~/.config/keynux/keynux.conf`；启动时先读系统配置，再用用户配置覆盖。
 7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
 8. **机型描述**：`data/devices/*.conf` 保存设备树、面板、是否带摇杆、默认分辨率与指针参数；启动时先读设备树标识，再应用 profile，最后叠加系统与用户配置。
@@ -48,7 +48,7 @@ src/                合成器与 keynuxctl（C11 + wlroots 0.20）
   pkg/              root 软件包服务、协议与 keynux-pkg 命令行
   ipc/              Unix 套接字服务与 keynuxctl
 include/keynux/     按领域拆分的模块接口
-data/session/       会话脚本、配置、应用画像、systemd 单元
+data/session/       会话脚本、配置、应用画像、应用专用配置、systemd 单元
 data/network/       iwd、BlueZ 与 UHID 配置
 data/power/         logind 电源键策略与 polkit 规则
 data/devices/       机型描述：DTB、面板、摇杆、分辨率与指针参数
@@ -89,6 +89,9 @@ meson setup build --buildtype=debug -Dwerror=true && ninja -C build
 
 # 无头冒烟：59 项断言覆盖窗口、标签、机型、启动器、设置中心、应用管理、电源、输入法、屏幕键盘、缩放、截屏与退出
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
+
+# 应用画像：清单覆盖、画像语法、启动包装、专用配置
+sh tests/app-profiles.sh
 
 # 软件包服务回归：清单、安装、卸载、权限拒绝、并发与断连
 sh tests/package-manager.sh
@@ -148,6 +151,7 @@ sh tests/update-check.sh
 | `docs/13-system-update.md` | 离线签名包、校验、安装、备份与回退 |
 | `docs/14-power.md` | 电池与充电状态、顶栏电量、电源键、合盖休眠、低电量策略与 IPC |
 | `docs/15-package-and-apps.md` | 软件包服务、应用清单、命令行、图形应用管理、权限边界与验收 |
+| `docs/16-app-adaptation.md` | 应用启动链、画像、mpv/htop 专用配置、小屏与输入边界 |
 
 ## 已知边界
 

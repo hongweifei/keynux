@@ -37,6 +37,7 @@ struct kx_app {
 	char name[64];
 	char exec[384];
 	char comment[96];
+	char profile[32];
 };
 
 struct kx_app_list {

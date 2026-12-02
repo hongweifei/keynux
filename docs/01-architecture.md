@@ -99,9 +99,9 @@ flowchart TB
 | `src/ui/ui.c` | LVGL 生命周期、display/flush、每输出字体选择 | LVGL、`kx_ui_surface` |
 | `src/ui/ui_surface.c` | ARGB8888 CPU 表面提交为 `wlr_buffer` | `wlr_scene_buffer` |
 | `src/ui/ui_theme.c` | FreeType 字体加载、640/720 两档字号与回退 | `freetype2` |
-| `src/ui/ui_apps.c` | `.desktop` 扫描、字段码清理、排序与终端回退 | `dirent.h` |
+| `src/ui/ui_apps.c` | `.desktop` 扫描、字段码清理、画像推断、排序与终端回退 | `dirent.h` |
 | `src/ui/ui_bar.c` | 顶栏品牌、窗口标签、状态提示、时钟 | LVGL Flex |
-| `src/ui/ui_overlay.c` | 首页、启动器、游戏库、设置页、应用管理覆盖层 | LVGL Flex/Label |
+| `src/ui/ui_overlay.c` | 首页、启动器、游戏库、设置页、应用管理覆盖层；外部应用经 `keynux-launch` 启动 | LVGL Flex/Label |
 | `src/ui/ui_power.c` | 电源菜单、电池摘要、休眠/重启/关机确认 | LVGL Flex、`power.h` |
 | `src/ui/ui_settings.c` | 设置中心、行式参数调整、即时应用与用户配置保存 | LVGL Flex、`config`、`layout`、`view` |
 | `src/ui/ui_appmgr.c` | 应用清单浏览、安装/卸载确认、任务状态轮询与刷新 | LVGL Flex、`pkg.h`、`keynux-pkg` |
