@@ -113,11 +113,13 @@ flowchart LR
 # Linux：写整卡（构建时已通过 KEYNUX_UBOOT 写入引导链）
 sudo dd if=build/keynux-allwinner-h700.img of=/dev/sdX bs=4M status=progress conv=fsync
 
-# 保留原卡引导区（未提供 KEYNUX_UBOOT 时使用）
-sudo dd if=build/keynux-allwinner-h700.img of=/dev/sdX bs=4M skip=2 seek=2 conv=notrunc status=progress
+# 未提供 KEYNUX_UBOOT：先备份原卡 U-Boot 区（8 KiB–8 MiB），再写整卡并恢复
+sudo dd if=/dev/sdX of=uboot-backup.bin bs=512 skip=16 count=16368 status=progress
+sudo dd if=build/keynux-allwinner-h700.img of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=uboot-backup.bin of=/dev/sdX bs=512 seek=16 conv=notrunc status=progress
 ```
 
-Windows 下可用 balenaEtcher 或 Rufus 写整卡；未写入 U-Boot 的镜像需要保留引导区，整卡写入会覆盖原引导链。
+整卡写入会覆盖原引导链；备份范围从 8 KiB 开始，保留镜像写入的分区表。目标卡容量至少 8 GiB，建议使用 16 GB 或更大的卡。Windows 下可用 balenaEtcher 或 Rufus 写整卡，但恢复原卡 U-Boot 需要额外的扇区级工具，优先在 Linux 下完成。
 
 首次启动：
 
