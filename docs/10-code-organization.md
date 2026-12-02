@@ -21,9 +21,10 @@ data/apps/            应用清单（.app）
 data/pkg/             软件包服务 systemd 单元
 data/network/         iwd、BlueZ、UHID 配置
 data/power/           logind 电源键策略与 polkit 规则
-data/devices/         机型描述
+data/platforms/       平台描述：架构、根文件系统、内核包、分区几何、卷标与引导偏移
+data/devices/         机型描述：平台引用、DTB、面板、摇杆、分辨率与指针参数
 data/update/          离线更新命令与 manifest 示例
-data/boot/            启动分区事务、机型字段解析库与开机恢复单元
+data/boot/            启动分区事务、平台与机型字段解析库、开机恢复单元
 third_party/          LVGL 源码与 lv_conf.h
 packages/             Arch 包定义
 image/                镜像构建：机型发现、启动分区装配、镜像生成
@@ -74,7 +75,8 @@ flowchart TD
     PKGD --> PACMAN[pacman<br/>事务与仓库]
     UPDATE[keynux-update<br/>离线签名更新] --> BOOT[keynux-boot<br/>启动分区事务]
     BOOT --> BOOTFS["/boot<br/>p1 vfat"]
-    BOOT --> BOOTLIB["device-profile.sh<br/>机型字段解析"]
+    BOOT --> BOOTLIB["device-profile.sh<br/>平台与机型字段解析"]
+    BOOT --> PLATFORM["/usr/share/keynux/platforms<br/>当前平台描述"]
     BOOT --> MODULES["/usr/lib/modules<br/>内核模块快照"]
     BOOTRECOVER[keynux-boot-recover<br/>开机恢复] --> BOOT
     UI --> OUT
@@ -85,7 +87,7 @@ flowchart TD
 
 `src/core/app.c` 是唯一装配点，按 `seat → xdg → layer` 的顺序注册监听器；后端信号统一由装配点连接。
 
-启动链路位于 `data/boot/`，不参与 Meson 构建。`device-profile.sh` 是镜像脚本与运行时共用的机型字段解析库；`keynux-boot` 只处理 `/boot` 与模块快照，不读取更新清单，也不调用 pacman。`keynux-update` 在安装前后调用它，包安装、签名校验和版本状态仍由更新器负责。这样启动布局的知识集中在一处，镜像装配和 OTA 使用同一套校验。
+启动链路位于 `data/boot/`，不参与 Meson 构建。`device-profile.sh` 是镜像脚本与运行时共用的字段解析库，先读机型描述，再按 `platform` 到平台目录解析厂商目录等平台字段；`keynux-boot` 只处理 `/boot` 与模块快照，不读取更新清单，也不调用 pacman。`keynux-update` 在安装前后调用它，包安装、签名校验和版本状态仍由更新器负责。这样启动布局的知识集中在一处，镜像装配和 OTA 使用同一套校验。
 
 ## 命名约定
 

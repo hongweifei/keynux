@@ -39,7 +39,7 @@ shellcheck data/session/keynux-session data/session/keynux-launch \
 机型描述与更新清单可以独立于合成器验证：
 
 ```sh
-sh tests/device-profiles.sh   # 字段、设备树源、面板固件、摇杆标记
+sh tests/device-profiles.sh   # 平台字段、机型字段、设备树源、面板固件、摇杆标记
 sh tests/boot.sh              # 启动分区备份、恢复、提交、回退与 DTB 规范化
 sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-run
 sh tests/update-apply.sh      # 更新器与启动事务的成功/失败编排
@@ -54,11 +54,13 @@ sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本�
 
 `tests/swap.sh` 验证 17 项：交换脚本与配置语法、zram 比例与上限、交换文件大小、zram 与交换文件优先级、服务依赖、`swappiness`、包安装声明、安装脚本启用服务与依赖。
 
-`tests/packages.sh` 验证 40 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
+`tests/device-profiles.sh` 验证 51 项：平台 id 与文件名一致、平台字段完整、分区与引导偏移为整数、卷标符合 FAT 限制、内核与面板源码目录存在；机型 id 唯一、必填字段完整、不包含平台字段、`platform` 可解析、厂商目录从平台继承、DTS 与面板固件存在、别名均为 DTB，以及四个机型的摇杆标记。
 
-`tests/image-build.sh` 验证 36 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、启动分区严格校验、`/boot` 挂载配置、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本使用 `DEVICES`、输出 `keynux-multi.img`、启动装配不写死平台名称且不再引用旧单机型参数。
+`tests/packages.sh` 验证 42 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
 
-`tests/boot.sh` 验证 16 项：启动分区严格校验、`begin` 备份内核与模块、安装中断后的 `recover`、`commit` 后的扁平 DTB 与别名规范化、`rollback`、缺少规范设备树时拒绝提交，以及核心文件损坏时从回退备份恢复。
+`tests/image-build.sh` 验证 39 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、平台 console 与卷标写入、启动分区严格校验、`/boot` 挂载配置、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本读取 `PLATFORM`、按平台装配设备树、输出 `keynux-<platform>.img`、不写死分区几何与卷标。
+
+`tests/boot.sh` 验证 19 项：启动分区严格校验、机型缺少平台时拒绝严格校验、按 `/etc/keynux/platform` 过滤其他平台机型、已安装平台没有机型时拒绝校验、`begin` 备份内核与模块、安装中断后的 `recover`、`commit` 后的扁平 DTB 与别名规范化、`rollback`、缺少规范设备树时拒绝提交，以及核心文件损坏时从回退备份恢复。
 
 `tests/update-apply.sh` 验证 6 项：更新前调用 `begin`、更新后调用 `commit`、成功写入版本状态、提交失败返回非零、失败后调用 `abort` 且不写入当前版本。
 
@@ -153,7 +155,7 @@ WAYLAND_DISPLAY=wayland-0 ./build/keynux-wm -W -c /dev/null
 sudo KEYNUX_SRC=$PWD ./image/build-image.sh
 ```
 
-默认构建全部机型。调试时可用 `DEVICES=rg35xx-h` 只构建一个机型。
+默认构建当前平台的全部机型。调试时可用 `DEVICES=rg35xx-h` 只构建一个机型。
 
 检查项：
 
@@ -161,13 +163,14 @@ sudo KEYNUX_SRC=$PWD ./image/build-image.sh
 | --- | --- | --- |
 | 包内容 | `pacman -Qlp keynux-wm` | 二进制、配置、systemd 单元齐全 |
 | 单元文件 | `systemd-analyze verify keynux.service keynux-boot-recover.service` | 无 error |
-| 分区表 | `sfdisk -d build/keynux-multi.img` | 首分区从 8MiB 开始，p1 128MiB FAT32 |
+| 分区表 | `sfdisk -d build/keynux-allwinner-h700.img` | 首分区从平台 `boot_offset_mib` 开始，p1 尺寸为 `boot_size_mib` |
 | 文件系统 | `fsck.vfat -n`、`e2fsck -fn` | 无错误 |
-| 启动挂载 | 镜像内 `/etc/fstab` | `LABEL=KEYNUX_BOOT` 挂载到 `/boot`，带 `nofail` 与超时 |
-| 引导配置 | 挂载 p1 查看 `extlinux/extlinux.conf` | `LINUX`、`FDTDIR /dtbs`、`root=PARTUUID` 三项与镜像一致，且没有固定 `FDT` |
-| 设备树 | p1 下 `dtbs/` 与 `dtbs/<vendor>/` | 四款机型的 `.dtb` 均存在，profile 中的 U-Boot 别名可解析 |
-| 启动事务 | `keynux-boot verify --strict`、`keynux-boot status` | 核心文件与全部机型 DTB 完整，状态目录可读 |
-| 机型 profile | `pacman -Qlp keynux-devices` 与镜像 `/usr/share/keynux/devices` | 四份 profile 全部安装，镜像不写死 `/etc/keynux/device` |
+| 启动挂载 | 镜像内 `/etc/fstab` | 平台启动卷标挂载到 `/boot`，带 `nofail` 与超时 |
+| 引导配置 | 挂载 p1 查看 `extlinux/extlinux.conf` | `LINUX`、`FDTDIR /dtbs`、`root=PARTUUID` 与平台 console 四项与镜像一致，且没有固定 `FDT` |
+| 设备树 | p1 下 `dtbs/` 与 `dtbs/<平台厂商目录>/` | 当前平台四款机型的 `.dtb` 均存在，profile 中的 U-Boot 别名可解析 |
+| 启动事务 | `keynux-boot verify --strict`、`keynux-boot status` | 核心文件与当前平台全部机型 DTB 完整，状态目录可读 |
+| 平台记录 | 镜像内 `/etc/keynux/platform` | 内容为构建所用平台 id |
+| 机型 profile | `pacman -Qlp keynux-devices` 与镜像 `/usr/share/keynux/{platforms,devices}` | 平台与四份机型 profile 全部安装，镜像不写死 `/etc/keynux/device` |
 | 更新包 | `keynux-update check`、`apply --dry-run`、`apply`、`rollback` | 校验、安装、启动分区提交、回退均成功，状态文件指向正确目录 |
 
 镜像构建之后先用 `qemu-system-aarch64` 直接引导内核与 initramfs 验证用户态启动，能在上机前排除大部分打包错误。

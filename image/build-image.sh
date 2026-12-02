@@ -1,15 +1,17 @@
 #!/bin/bash
-# Keynux 镜像构建：产出可写入多款设备的统一 aarch64 镜像。
+# Keynux 镜像构建：按平台描述产出一组机型的统一镜像。
 #
 # 运行环境：Arch Linux aarch64（推荐），或 x86_64 + binfmt/qemu-user-static。
 # 依赖：base-devel、arch-install-scripts、qemu-user-static（跨架构时）、dosfstools、
 #       e2fsprogs、util-linux、curl。
 #
-# 机型描述放在 data/devices/*.conf。镜像默认包含全部机型，启动时由 U-Boot
-# 通过 FDTDIR 选择当前板型的 DTB，运行时的 Keynux 再按设备树标识加载对应 profile。
+# 平台描述放在 data/platforms/*.conf，机型描述放在 data/devices/*.conf。
+# 平台决定架构、根文件系统、内核包、启动分区几何与引导链偏移；机型决定
+# DTB、别名、面板和输入参数。默认只构建一个平台，构建设备必须属于该平台。
 #
 # 关键变量：
-#   DEVICES=rg35xx-h,rg35xx-plus   只构建指定机型；为空时构建全部
+#   PLATFORM=allwinner-h700        平台 id；只有一个平台时可省略
+#   DEVICES=rg35xx-h,rg35xx-plus   只构建指定机型；为空时构建平台内全部机型
 #   KEYNUX_SRC=仓库根目录
 #   KEYNUX_UBOOT=u-boot-sunxi-with-spl.bin 的路径（可选，见 docs/04-build-and-flash.md）
 #   KEYNUX_KERNEL_PKG=预编译内核包路径（可选，用于带 DE33/TCON/面板补丁的内核）
@@ -20,11 +22,14 @@ KEYNUX_SRC=${KEYNUX_SRC:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$KEYNUX_SRC/image/device-profile.sh"
 . "$KEYNUX_SRC/image/boot-files.sh"
 WORK=${WORK:-$KEYNUX_SRC/build/image}
-OUT=${OUT:-$KEYNUX_SRC/build/keynux-multi.img}
+OUT=${OUT:-}
 SIZE_MB=${SIZE_MB:-4096}
-ALARM_MIRROR=${ALARM_MIRROR:-https://mirror.archlinuxarm.org}
 ROOT=$WORK/root
 PROFILE_DIR=$KEYNUX_SRC/data/devices
+PLATFORM_DIR=$KEYNUX_SRC/data/platforms
+KEYNUX_PLATFORM_DIR=$PLATFORM_DIR
+PLATFORM=${PLATFORM:-}
+PLATFORM_FILE=
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m错误:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -32,21 +37,103 @@ die() { printf '\033[1;31m错误:\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "此操作需要 root 权限，用于 chroot 与 loop 设备"
 command -v pacstrap >/dev/null || command -v pacman >/dev/null || die "pacman 或 arch-install-scripts 未安装"
 
+profile_path() {
+  printf '%s/%s.conf\n' "$PROFILE_DIR" "$1"
+}
+
+load_platform() {
+  local platform_count platform_path profile
+  if [ -z "$PLATFORM" ]; then
+    if [ -n "${DEVICES:-}" ]; then
+      profile=$(profile_path "${DEVICES%%,*}")
+      [ -f "$profile" ] || die "机型描述文件缺失：$profile"
+      PLATFORM=$(profile_platform "$profile") ||
+        die "机型描述缺少 platform：$profile"
+    else
+      platform_count=$(platform_paths "$PLATFORM_DIR" | wc -l)
+      [ "$platform_count" -eq 1 ] ||
+        die "平台目录应只含一个平台描述，请用 PLATFORM 指定：$PLATFORM_DIR"
+      platform_path=$(platform_paths "$PLATFORM_DIR" | head -1)
+      PLATFORM=$(platform_value "$platform_path" id)
+    fi
+  fi
+  case "$PLATFORM" in
+    ''|*[!A-Za-z0-9._-]*) die "非法的平台 id：$PLATFORM" ;;
+  esac
+  PLATFORM_FILE=$PLATFORM_DIR/$PLATFORM.conf
+  [ -f "$PLATFORM_FILE" ] || die "平台描述缺失：$PLATFORM_FILE"
+
+  PLATFORM_NAME=$(platform_value "$PLATFORM_FILE" name) ||
+    die "平台描述缺少 name：$PLATFORM_FILE"
+  PLATFORM_ARCH=$(platform_value "$PLATFORM_FILE" arch) ||
+    die "平台描述缺少 arch：$PLATFORM_FILE"
+  PLATFORM_SOC=$(platform_value "$PLATFORM_FILE" soc) ||
+    die "平台描述缺少 soc：$PLATFORM_FILE"
+  PLATFORM_DTB_VENDOR=$(platform_value "$PLATFORM_FILE" dtb_vendor) ||
+    die "平台描述缺少 dtb_vendor：$PLATFORM_FILE"
+  PLATFORM_ROOTFS_URL=$(platform_value "$PLATFORM_FILE" rootfs_url) ||
+    die "平台描述缺少 rootfs_url：$PLATFORM_FILE"
+  PLATFORM_KERNEL_PACKAGES=$(platform_value "$PLATFORM_FILE" kernel_packages) ||
+    die "平台描述缺少 kernel_packages：$PLATFORM_FILE"
+  PLATFORM_KERNEL_FALLBACK=$(platform_value "$PLATFORM_FILE" kernel_fallback_package) ||
+    die "平台描述缺少 kernel_fallback_package：$PLATFORM_FILE"
+  [ -n "$PLATFORM_KERNEL_FALLBACK" ] ||
+    die "平台 kernel_fallback_package 为空：$PLATFORM_FILE"
+  PLATFORM_BOOT_OFFSET_MIB=$(platform_value "$PLATFORM_FILE" boot_offset_mib) ||
+    die "平台描述缺少 boot_offset_mib：$PLATFORM_FILE"
+  PLATFORM_BOOT_SIZE_MIB=$(platform_value "$PLATFORM_FILE" boot_size_mib) ||
+    die "平台描述缺少 boot_size_mib：$PLATFORM_FILE"
+  PLATFORM_BOOT_LABEL=$(platform_value "$PLATFORM_FILE" boot_label) ||
+    die "平台描述缺少 boot_label：$PLATFORM_FILE"
+  PLATFORM_ROOT_LABEL=$(platform_value "$PLATFORM_FILE" root_label) ||
+    die "平台描述缺少 root_label：$PLATFORM_FILE"
+  PLATFORM_BOOT_CONSOLE=$(platform_value "$PLATFORM_FILE" boot_console) ||
+    die "平台描述缺少 boot_console：$PLATFORM_FILE"
+  PLATFORM_UBOOT_SEEK_KIB=$(platform_value "$PLATFORM_FILE" uboot_seek_kib) ||
+    die "平台描述缺少 uboot_seek_kib：$PLATFORM_FILE"
+
+  case "$PLATFORM_BOOT_OFFSET_MIB" in
+    ''|*[!0-9]*) die "boot_offset_mib 不是整数：$PLATFORM_FILE" ;;
+  esac
+  case "$PLATFORM_BOOT_SIZE_MIB" in
+    ''|*[!0-9]*) die "boot_size_mib 不是整数：$PLATFORM_FILE" ;;
+  esac
+  case "$PLATFORM_UBOOT_SEEK_KIB" in
+    ''|*[!0-9]*) die "uboot_seek_kib 不是整数：$PLATFORM_FILE" ;;
+  esac
+  case "$SIZE_MB" in
+    ''|*[!0-9]*) die "SIZE_MB 不是整数：$SIZE_MB" ;;
+  esac
+  [ "$PLATFORM_BOOT_OFFSET_MIB" -gt 0 ] ||
+    die "boot_offset_mib 必须大于 0：$PLATFORM_FILE"
+  [ "$((PLATFORM_BOOT_OFFSET_MIB + PLATFORM_BOOT_SIZE_MIB))" -le "$SIZE_MB" ] ||
+    die "镜像容量 $SIZE_MB MiB 放不下启动分区：$PLATFORM_FILE"
+  OUT=${OUT:-$KEYNUX_SRC/build/keynux-$PLATFORM.img}
+  log "平台 $PLATFORM_NAME（$PLATFORM_ARCH / $PLATFORM_SOC）"
+  log "启动分区 ${PLATFORM_BOOT_OFFSET_MIB}MiB + ${PLATFORM_BOOT_SIZE_MIB}MiB，卷标 $PLATFORM_BOOT_LABEL / $PLATFORM_ROOT_LABEL"
+  log "输出 $OUT"
+}
+
 make_profiles() {
   PROFILES=()
+  local id profile
   if [ -n "${DEVICES:-}" ]; then
-    local id profile
     for id in ${DEVICES//,/ }; do
-      profile=$PROFILE_DIR/$id.conf
+      profile=$(profile_path "$id")
       [ -f "$profile" ] || die "机型描述文件缺失 $profile"
+      [ "$(profile_platform "$profile")" = "$PLATFORM" ] ||
+        die "机型 $id 不属于平台 $PLATFORM"
       PROFILES+=("$profile")
     done
   else
-    mapfile -t PROFILES < <(profile_paths "$PROFILE_DIR")
+    while IFS= read -r profile; do
+      [ "$(profile_platform "$profile")" = "$PLATFORM" ] &&
+        PROFILES+=("$profile")
+    done < <(profile_paths "$PROFILE_DIR")
   fi
-  [ "${#PROFILES[@]}" -gt 0 ] || die "没有可用的机型描述：$PROFILE_DIR"
+  [ "${#PROFILES[@]}" -gt 0 ] || die "平台 $PLATFORM 没有可用的机型描述：$PROFILE_DIR"
 
-  local profile id
+  local vendor
   local -A seen=()
   for profile in "${PROFILES[@]}"; do
     id=$(profile_value "$profile" id) || die "机型描述无法读取：$profile"
@@ -55,23 +142,35 @@ make_profiles() {
     seen[$id]=1
     [ -n "$(profile_dtb "$profile" base)" ] ||
       die "机型描述缺少 dtb：$profile"
-    [ -n "$(profile_value "$profile" soc)" ] ||
-      die "机型描述缺少 soc：$profile"
-    [ -n "$(profile_vendor "$profile")" ] ||
-      die "机型描述缺少 vendor：$profile"
+    [ -n "$(profile_platform "$profile")" ] ||
+      die "机型描述缺少 platform：$profile"
+    vendor=$(profile_vendor "$profile") ||
+      die "平台缺少 dtb_vendor：$PLATFORM_FILE"
+    [ "$vendor" = "$PLATFORM_DTB_VENDOR" ] ||
+      die "平台设备树目录不一致：$vendor / $PLATFORM_DTB_VENDOR"
     [ -n "$(profile_aliases "$profile")" ] ||
       die "机型描述缺少 aliases：$profile"
+  done
+}
+
+stage_profiles() {
+  PROFILE_STAGE=$WORK/profiles
+  rm -rf "$PROFILE_STAGE"
+  mkdir -p "$PROFILE_STAGE"
+  local profile
+  for profile in "${PROFILES[@]}"; do
+    cp "$profile" "$PROFILE_STAGE/$(basename "$profile")"
   done
 }
 
 prepare_rootfs() {
   mkdir -p "$WORK"
   if [ ! -x "$ROOT/usr/bin/pacman" ]; then
-    log "下载 Arch Linux ARM aarch64 根文件系统"
-    curl -L --fail -o "$WORK/alarm.tar.gz" \
-      "$ALARM_MIRROR/aarch64/ArchLinuxARM-aarch64-latest.tar.gz"
+    local rootfs_url=${KEYNUX_ROOTFS_URL:-$PLATFORM_ROOTFS_URL}
+    log "下载 $PLATFORM_NAME 根文件系统"
+    curl -L --fail -o "$WORK/rootfs.tar.gz" "$rootfs_url"
     mkdir -p "$ROOT"
-    tar -xzf "$WORK/alarm.tar.gz" -C "$ROOT"
+    tar -xzf "$WORK/rootfs.tar.gz" -C "$ROOT"
   fi
 }
 
@@ -85,9 +184,14 @@ mount_chroot() {
 
 install_base() {
   log "安装基础系统与运行依赖"
-  # 指定预编译内核时跳过 Arch 官方内核，避免覆盖 /boot 下的自编内核
-  local kernel_pkgs=(linux-aarch64 linux-firmware mkinitcpio)
-  [ -n "${KEYNUX_KERNEL_PKG:-}" ] && kernel_pkgs=(linux-firmware mkinitcpio)
+  local kernel_pkgs
+  read -r -a kernel_pkgs <<< "$PLATFORM_KERNEL_PACKAGES"
+  [ "${#kernel_pkgs[@]}" -gt 0 ] ||
+    die "平台 kernel_packages 为空：$PLATFORM_FILE"
+  # 未提供 Keynux 内核包时安装平台回退内核，保证镜像具备可启动的 Image。
+  if [ -z "${KEYNUX_KERNEL_PKG:-}" ]; then
+    kernel_pkgs+=("$PLATFORM_KERNEL_FALLBACK")
+  fi
   arch-chroot "$ROOT" pacman -Syu --noconfirm --needed \
     base base-devel "${kernel_pkgs[@]}" \
     meson ninja git curl seatd xorg-xwayland foot wvkbd \
@@ -132,7 +236,7 @@ install_kernel_package() {
 }
 
 configure_system() {
-  log "写入多机型系统配置（${#PROFILES[@]} 个机型）"
+  log "写入 $PLATFORM_NAME 系统配置（${#PROFILES[@]} 个机型）"
   # 机型描述由 keynux-devices 安装到 /usr/share；清理旧版单机型固定值。
   rm -rf "$ROOT/etc/keynux/devices"
   rm -f "$ROOT/etc/keynux/device"
@@ -143,11 +247,15 @@ configure_system() {
     [ -f "$ROOT/usr/share/keynux/devices/$id.conf" ] ||
       die "keynux-devices 未安装机型描述：$id"
   done
+  [ -f "$ROOT/usr/share/keynux/platforms/$PLATFORM.conf" ] ||
+    die "keynux-devices 未安装平台描述：$PLATFORM"
+  printf '%s\n' "$PLATFORM" > "$ROOT/etc/keynux/platform"
   install -Dm644 "$KEYNUX_SRC/build/fonts/KeynuxSans.otf" \
     "$ROOT/usr/share/fonts/keynux/KeynuxSans.otf"
   install -Dm644 "$KEYNUX_SRC/data/session/99-keynux-fonts.conf" \
     "$ROOT/etc/fonts/conf.d/99-keynux-fonts.conf"
-  boot_write_fstab "$ROOT" || die "写入启动分区挂载配置失败"
+  boot_write_fstab "$ROOT" "$PLATFORM_BOOT_LABEL" ||
+    die "写入启动分区挂载配置失败"
   arch-chroot "$ROOT" bash -c "
     ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
     sed -i 's/^#zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen
@@ -160,7 +268,7 @@ configure_system() {
     systemctl enable seatd iwd systemd-timesyncd systemd-resolved bluetooth keynux-pkgd keynux-swap keynux-boot-recover
     systemctl add-wants multi-user.target bluetooth.service
     ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-    systemctl disable getty@tty1.service || true
+    systemctl disable getty@${PLATFORM_BOOT_CONSOLE}.service || true
     systemctl enable keynux.service
     fc-cache -f
     mkinitcpio -P
@@ -175,21 +283,22 @@ image_cleanup() {
 }
 
 make_image() {
-  log "创建 ${SIZE_MB}MiB 磁盘镜像"
+  log "创建 ${SIZE_MB}MiB 的 $PLATFORM_NAME 磁盘镜像"
   trap image_cleanup EXIT
   mkdir -p "$(dirname "$OUT")"
   rm -f "$OUT"
   truncate -s "${SIZE_MB}M" "$OUT"
-  # 前 8MiB 留给 Allwinner 引导链（boot0 / U-Boot），首个分区从 8MiB 开始
-  sfdisk "$OUT" <<'PART'
-label: dos
-start=8MiB, size=128MiB, type=c, bootable
-type=83
-PART
+  # 引导链偏移与启动分区几何由平台描述决定。
+  {
+    printf 'label: dos\n'
+    printf 'start=%sMiB, size=%sMiB, type=c, bootable\n' \
+      "$PLATFORM_BOOT_OFFSET_MIB" "$PLATFORM_BOOT_SIZE_MIB"
+    printf 'type=83\n'
+  } | sfdisk "$OUT"
   LOOP=$(losetup -Pf --show "$OUT")
   IMAGE_LOOP=$LOOP
-  mkfs.vfat -F 32 -n KEYNUX_BOOT "${LOOP}p1" >/dev/null
-  mkfs.ext4 -q -L KEYNUX_ROOT "${LOOP}p2"
+  mkfs.vfat -F 32 -n "$PLATFORM_BOOT_LABEL" "${LOOP}p1" >/dev/null
+  mkfs.ext4 -q -L "$PLATFORM_ROOT_LABEL" "${LOOP}p2"
   mkdir -p "$WORK/mnt"
   mount "${LOOP}p2" "$WORK/mnt"
   mkdir -p "$WORK/mnt/boot"
@@ -199,7 +308,7 @@ PART
   cp -a "$ROOT/." "$WORK/mnt/"
 
   ROOT_UUID=$(blkid -s PARTUUID -o value "${LOOP}p2")
-  log "写入引导配置 root=PARTUUID=$ROOT_UUID"
+  log "写入引导配置 root=PARTUUID=$ROOT_UUID console=$PLATFORM_BOOT_CONSOLE"
 
   KERNEL_IMAGE=$(find "$WORK/mnt/boot" -maxdepth 1 -name 'vmlinuz-*' | head -1)
   if [ -z "$KERNEL_IMAGE" ] && [ -f "$WORK/mnt/boot/Image" ]; then
@@ -211,14 +320,15 @@ PART
   [ -n "$KERNEL_IMAGE" ] || die "未找到内核镜像，启动分区缺少 Image"
 
   log "装配 ${#PROFILES[@]} 个机型的设备树"
-  boot_install "$WORK/mnt" "$WORK/mnt/boot" "$PROFILE_DIR"
-  boot_write_extlinux "$WORK/mnt/boot" "$ROOT_UUID"
-  boot_verify "$WORK/mnt/boot" "$PROFILE_DIR" ||
+  boot_install "$WORK/mnt" "$WORK/mnt/boot" "$PROFILE_STAGE"
+  boot_write_extlinux "$WORK/mnt/boot" "$ROOT_UUID" "$PLATFORM_BOOT_CONSOLE"
+  boot_verify "$WORK/mnt/boot" "$PROFILE_STAGE" ||
     die "启动分区装配校验失败"
 
   if [ -n "${KEYNUX_UBOOT:-}" ]; then
-    log "写入引导程序 $KEYNUX_UBOOT；多机型镜像应保留目标卡引导区"
-    dd if="$KEYNUX_UBOOT" of="$LOOP" bs=1024 seek=8 conv=notrunc status=none
+    log "写入引导程序 $KEYNUX_UBOOT（偏移 ${PLATFORM_UBOOT_SEEK_KIB}KiB）"
+    dd if="$KEYNUX_UBOOT" of="$LOOP" bs=1024 \
+      seek="$PLATFORM_UBOOT_SEEK_KIB" conv=notrunc status=none
   else
     log "未提供 KEYNUX_UBOOT，保留原卡引导区（详见 docs/04-build-and-flash.md）"
   fi
@@ -231,7 +341,9 @@ PART
 }
 
 trap - EXIT
+load_platform
 make_profiles
+stage_profiles
 prepare_rootfs
 mount_chroot
 install_base

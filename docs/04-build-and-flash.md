@@ -4,16 +4,18 @@
 
 ```mermaid
 flowchart TB
-    A["Arch Linux ARM aarch64 根文件系统<br/>ArchLinuxARM-aarch64-latest.tar.gz"] --> B["arch-chroot 挂载 /dev /proc /sys"]
-    B --> C["pacman 安装 base、内核、seatd、wvkbd、PipeWire"]
-    C --> D["makepkg 构建 wlroots-0.20"]
-    D --> E["makepkg 构建 Keynux 组件包：wm、session、devices、network、services、power、swap、update 与 system/meta"]
-    E --> F["系统配置：seatd、keynux.service、账号与组"]
-    F --> G["生成 4GiB 镜像：8MiB 偏移 + FAT32 启动分区 + ext4 根分区"]
-    G --> H["复制根文件系统、内核与全部机型设备树"]
+    P["data/platforms/*.conf<br/>架构、根文件系统、内核包、分区几何"] --> A["平台根文件系统归档"]
+    A --> B["arch-chroot 挂载 /dev /proc /sys"]
+    B --> C["pacman 安装 base、平台内核包、seatd、wvkbd、PipeWire"]
+    C --> W["makepkg 构建 wlroots-0.20"]
+    W --> E["makepkg 构建 Keynux 组件包：wm、session、devices、boot、network、services、power、swap、update 与 system/meta"]
+    D["data/devices/*.conf<br/>platform、DTB、面板、输入"] --> E
+    E --> F["系统配置：seatd、keynux.service、账号与组、/etc/keynux/platform"]
+    F --> G["按平台几何生成镜像：引导偏移 + FAT32 启动分区 + ext4 根分区"]
+    G --> H["复制根文件系统、内核与当前平台机型设备树"]
     H --> I["写入 FDTDIR /dtbs"]
     I --> J["可选写入 U-Boot"]
-    J --> K["keynux-multi.img"]
+    J --> K["build/keynux-<platform>.img"]
 ```
 
 ## 主机要求
@@ -31,31 +33,35 @@ flowchart TB
 
 ```sh
 sudo KEYNUX_SRC=/path/to/keynux \
+     PLATFORM=allwinner-h700 \
      KEYNUX_UBOOT=/path/to/u-boot-sunxi-with-spl.bin \
      SIZE_MB=4096 \
      ./image/build-image.sh
 ```
 
-默认构建 `data/devices/` 下的全部机型。调试单个机型时设置 `DEVICES=rg35xx-h`；多个机型用逗号分隔。
+平台描述提供根文件系统、内核包、分区几何与卷标。只有一个平台时可以省略 `PLATFORM`；存在多个平台时必须指定。默认构建该平台的全部机型。调试单个机型时设置 `DEVICES=rg35xx-h`；多个机型用逗号分隔。
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `DEVICES` | 空 | 只构建指定机型，逗号分隔；为空时构建全部 `data/devices/*.conf` |
+| `PLATFORM` | 单平台时自动选择 | 平台 id，对应 `data/platforms/<id>.conf` |
+| `DEVICES` | 空 | 只构建指定机型，逗号分隔；为空时构建当前平台全部机型 |
 | `KEYNUX_SRC` | 脚本上级目录 | 源码根目录 |
 | `KEYNUX_UBOOT` | 空 | 引导程序镜像，为空时保留目标卡原有引导区 |
-| `KEYNUX_KERNEL_PKG` | 空 | 自编译内核包，用于带面板补丁的内核 |
-| `OUT` | `build/keynux-multi.img` | 输出镜像路径 |
+| `KEYNUX_KERNEL_PKG` | 空 | 自编译内核包，用于带面板补丁的内核；为空时安装平台 `kernel_fallback_package` |
+| `KEYNUX_ROOTFS_URL` | 平台 `rootfs_url` | 覆盖平台根文件系统地址，用于本地镜像 |
+| `OUT` | `build/keynux-<platform>.img` | 输出镜像路径 |
 | `SIZE_MB` | 4096 | 镜像容量，根分区占其余空间 |
-| `ALARM_MIRROR` | 官方镜像站 | 可替换为本地镜像 |
 
 重复执行会复用 `build/image/root`，安装基础包与编译包的步骤具备幂等性。
 
 ## 分区与引导配置
 
+以下数值来自 `data/platforms/allwinner-h700.conf`；其他平台由各自配置决定。
+
 | 区域 | 内容 | 说明 |
 | --- | --- | --- |
 | 0–8MiB | 引导链 | Allwinner BROM 从 8KiB 偏移读取 boot0，U-Boot 紧随其后 |
-| p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、全部机型的 `dtbs/` 与厂商子目录 |
+| p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、当前平台机型的 `dtbs/` 与厂商子目录 |
 | p2 | ext4，卷标 `KEYNUX_ROOT` | 完整根文件系统 |
 
 p1 在镜像中写入 `Image`、`dtbs/` 与 `extlinux/`，在运行时通过 `/etc/fstab` 的 `LABEL=KEYNUX_BOOT` 挂载到 `/boot`。这份挂载关系是系统更新的一部分：`keynux-update` 安装前由 `keynux-boot begin` 备份 `/boot`，安装后由 `keynux-boot commit` 规范化 DTB 布局并校验，失败时恢复旧启动文件。
@@ -66,10 +72,10 @@ p1 在镜像中写入 `Image`、`dtbs/` 与 `extlinux/`，在运行时通过 `/e
 LABEL keynux
   LINUX /Image
   FDTDIR /dtbs
-  APPEND root=PARTUUID=<分区 UUID> rw rootwait quiet loglevel=4 console=tty1
+  APPEND root=PARTUUID=<分区 UUID> rw rootwait quiet loglevel=4 console=<平台 console>
 ```
 
-启动分区同时提供 `dtbs/<DTB>` 与 `dtbs/<vendor>/<DTB>`。每个机型描述的 `aliases` 列出 U-Boot 回退文件名，构建时在扁平与厂商目录各复制一份；当前 H700 机型的别名形如 `sun50i-h700-<机型>.dtb` 与 `sun50i-h700-anbernic-<机型>.dtb`。装配逻辑只读取描述，不包含平台名称。
+启动分区同时提供 `dtbs/<DTB>` 与 `dtbs/<平台厂商目录>/<DTB>`。每个机型描述的 `aliases` 列出 U-Boot 回退文件名，构建时在扁平与厂商目录各复制一份；当前 H700 机型的别名形如 `sun50i-h700-<机型>.dtb` 与 `sun50i-h700-anbernic-<机型>.dtb`。装配逻辑从平台描述读取厂商目录，不包含平台名称。
 
 ## 引导链
 
@@ -83,7 +89,7 @@ flowchart LR
     K --> INIT["systemd → keynux.service"]
 ```
 
-- `boot0` 与 U-Boot 由 `packages/u-boot-keynux/build.sh` 生成，包含 LPDDR3 与 LPDDR4 两种 DRAM 配置。镜像脚本保留 8MiB 前缀并提供 `KEYNUX_UBOOT` 写入点；写入单一 U-Boot 只适合单板调试，不能保证跨机型引导。
+- `boot0` 与 U-Boot 由 `packages/u-boot-keynux/build.sh` 生成，包含 LPDDR3 与 LPDDR4 两种 DRAM 配置。镜像脚本按平台 `boot_offset_mib` 保留引导前缀，并按 `uboot_seek_kib` 提供 `KEYNUX_UBOOT` 写入点；写入单一 U-Boot 只适合单板调试，不能保证跨机型引导。
 - 现有 H700 掌机通常已有可用的引导链。把镜像写入原卡时保留前 8MiB 是最直接的跨机型验证路径：`dd` 时使用 `seek` 跳过引导区，或先备份原卡前 8MiB 再写回。
 - 需要从零构建时，用 `packages/u-boot-keynux/build.sh` 选择目标 DRAM 变体，产出 `u-boot-sunxi-with-spl.bin` 后用 `KEYNUX_UBOOT` 传入。要让同一个引导链覆盖全部机型，U-Boot 需要能按板型选择正确的 DDR 配置。
 
@@ -99,16 +105,16 @@ flowchart LR
 
 因此当前的显示验证路径是 HDMI：H700 的 HDMI 控制器在主线上可用，通过 micro-HDMI 转接可得到 640x480 或 1280x720 输出。内屏显示需要应用上述补丁并自编译内核，用 `KEYNUX_KERNEL_PKG` 装入镜像。
 
-设备树文件由内核包提供。构建脚本遍历全部机型描述，从 `/boot` 或 `/usr/lib/modules` 查找 `dtb` 与 `dtb_rev6`，去重后复制到启动分区；任一机型的设备树缺失时终止构建，避免产出无法覆盖全部机型的镜像。内核包在运行时的安装目标是 `dtbs/<vendor>/`，`keynux-boot commit` 再从这里重建扁平 `dtbs/<dtb>` 与 `aliases`。根文件系统内的 `keynux-devices` 安装全部 `/usr/share/keynux/devices/*.conf`，运行时按设备树标识选择摇杆、指针与面板参数。
+设备树文件由内核包提供。构建脚本遍历当前平台的机型描述，从 `/boot` 或 `/usr/lib/modules` 查找 `dtb` 与 `dtb_rev6`，去重后复制到启动分区；任一机型的设备树缺失时终止构建，避免产出无法覆盖该平台机型的镜像。内核包在运行时的安装目标是 `dtbs/<平台厂商目录>/`，`keynux-boot commit` 再从这里重建扁平 `dtbs/<dtb>` 与 `aliases`。根文件系统内的 `keynux-devices` 安装全部 `/usr/share/keynux/platforms/*.conf` 与 `/usr/share/keynux/devices/*.conf`，镜像在 `/etc/keynux/platform` 记录所用平台，启动事务只校验该平台的机型。
 
 ## 烧录
 
 ```sh
 # Linux：写整卡（构建时已通过 KEYNUX_UBOOT 写入引导链）
-sudo dd if=build/keynux-multi.img of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=build/keynux-allwinner-h700.img of=/dev/sdX bs=4M status=progress conv=fsync
 
 # 保留原卡引导区（未提供 KEYNUX_UBOOT 时使用）
-sudo dd if=build/keynux-multi.img of=/dev/sdX bs=4M skip=2 seek=2 conv=notrunc status=progress
+sudo dd if=build/keynux-allwinner-h700.img of=/dev/sdX bs=4M skip=2 seek=2 conv=notrunc status=progress
 ```
 
 Windows 下可用 balenaEtcher 或 Rufus 写整卡；未写入 U-Boot 的镜像需要保留引导区，整卡写入会覆盖原引导链。
@@ -116,7 +122,7 @@ Windows 下可用 balenaEtcher 或 Rufus 写整卡；未写入 U-Boot 的镜像�
 首次启动：
 
 1. U-Boot 读取 `extlinux.conf`，按 `FDTDIR /dtbs` 与当前板型选择设备树；Keynux 启动后按 `keynux-dt-id` 或 `compatible` 匹配机型描述。无需为每张卡修改配置。
-2. `seatd` 与 `keynux.service` 已启用，`getty@tty1` 已禁用，避免文本登录界面与合成器占用 tty。
+2. `seatd` 与 `keynux.service` 已启用，平台 console 对应的 `getty@` 已禁用，避免文本登录界面与合成器占用同一 tty。
 3. 默认账号 `keynux`，密码 `keynux`，属于 `wheel`、`video`、`input`、`render` 组，`sudo` 免密码。
 4. `keynux-swap.service` 启用 zram 与 `/swapfile`。首次启动创建 512MiB 交换文件，根分区需要至少 512MiB 可用空间；空间不足时 zram 仍会启用，交换文件创建失败。
 5. 网络由 `iwd` 管理，`systemd-resolved` 负责 DNS；`wireless-regdb` 提供监管数据库，RTL8821CS 的 Wi-Fi 固件由 `linux-firmware` 提供。首次连接：

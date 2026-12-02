@@ -11,8 +11,11 @@ BOOT_DIR=${KEYNUX_BOOT_DIR:-/boot}
 STATE_DIR=${KEYNUX_BOOT_STATE:-/var/lib/keynux/boot}
 MODULES_DIR=${KEYNUX_MODULES_DIR:-/usr/lib/modules}
 PROFILE_DIR=${KEYNUX_DEVICE_DIR:-/usr/share/keynux/devices}
+PLATFORM_DIR=${KEYNUX_PLATFORM_DIR:-/usr/share/keynux/platforms}
+PLATFORM_MARKER=${KEYNUX_PLATFORM_MARKER:-/etc/keynux/platform}
 PROFILE_LIB=${KEYNUX_PROFILE_LIB:-/usr/lib/keynux/device-profile.sh}
 KERNEL_RELEASE=${KEYNUX_KERNEL_RELEASE:-$(uname -r)}
+KEYNUX_PLATFORM_DIR=$PLATFORM_DIR
 
 say() { printf '%s\n' "$*"; }
 warn() { printf '警告：%s\n' "$*" >&2; }
@@ -34,6 +37,17 @@ valid_id() {
 	case "$1" in
 		''|.|..|*[!A-Za-z0-9._-]*) return 1 ;;
 	esac
+}
+
+# 镜像安装的平台记录在 /etc/keynux/platform。存在该记录时，只校验归档到本镜像
+# 的机型；同一套包可以携带多个平台，运行时不会要求其他平台的设备树。
+installed_platform() {
+	platform=${KEYNUX_PLATFORM:-}
+	if [ -z "$platform" ] && [ -r "$PLATFORM_MARKER" ]; then
+		platform=$(sed -n '1p' "$PLATFORM_MARKER" | tr -d '\r')
+	fi
+	valid_id "$platform" || return 1
+	printf '%s\n' "$platform"
 }
 
 txn_dir() {
@@ -180,9 +194,28 @@ verify_all() {
 		return 1
 	fi
 	failed=0
+	matched=0
+	active=$(installed_platform || true)
 	while IFS= read -r profile; do
 		[ -n "$profile" ] || continue
+		platform=$(profile_platform "$profile" || true)
+		[ -n "$platform" ] || {
+			warn "机型描述缺少平台：$profile"
+			failed=1
+			break
+		}
+		if [ -n "$active" ] && [ "$platform" != "$active" ]; then
+			continue
+		fi
+		matched=$((matched + 1))
 		vendor=$(profile_vendor "$profile" || true)
+		case "$vendor" in
+			''|*/*|..|.)
+				warn "非法的平台设备树目录：$profile"
+				failed=1
+				break
+				;;
+		esac
 		dtbs=$(profile_dtbs "$profile" || true)
 		[ -n "$dtbs" ] || {
 			warn "机型描述缺少设备树：$profile"
@@ -195,8 +228,7 @@ verify_all() {
 				failed=1
 				break
 			fi
-			if [ -n "$vendor" ] &&
-				[ ! -f "$BOOT_DIR/dtbs/$vendor/$name" ]; then
+			if [ ! -f "$BOOT_DIR/dtbs/$vendor/$name" ]; then
 				warn "启动分区缺少厂商设备树：$vendor/$name"
 				failed=1
 				break
@@ -209,8 +241,7 @@ verify_all() {
 				failed=1
 				break
 			fi
-			if [ -n "$vendor" ] &&
-				[ ! -f "$BOOT_DIR/dtbs/$vendor/$alias" ]; then
+			if [ ! -f "$BOOT_DIR/dtbs/$vendor/$alias" ]; then
 				warn "启动分区缺少厂商别名：$vendor/$alias"
 				failed=1
 				break
@@ -219,7 +250,7 @@ verify_all() {
 		[ "$failed" -eq 0 ] || break
 	done < "$profiles"
 	rm -f "$profiles"
-	[ "$failed" -eq 0 ]
+	[ "$failed" -eq 0 ] && [ "$matched" -gt 0 ]
 }
 
 copy_if_different() {
@@ -229,7 +260,7 @@ copy_if_different() {
 	cp -f "$source" "$target"
 }
 
-# 内核包只安装 dtbs/<vendor>/<dtb>。提交前把厂商目录作为规范来源，
+# 内核包只安装 dtbs/<平台厂商目录>/<dtb>。提交前把厂商目录作为规范来源，
 # 重建扁平 DTB 与 U-Boot 别名，避免 U-Boot 继续读取上一代文件。
 normalize_layout() {
 	command -v profile_paths >/dev/null 2>&1 || return 1
@@ -244,11 +275,27 @@ normalize_layout() {
 		return 1
 	fi
 	failed=0
+	matched=0
+	active=$(installed_platform || true)
 	while IFS= read -r profile; do
 		[ -n "$profile" ] || continue
+		platform=$(profile_platform "$profile" || true)
+		[ -n "$platform" ] || {
+			warn "机型描述缺少平台：$profile"
+			failed=1
+			break
+		}
+		if [ -n "$active" ] && [ "$platform" != "$active" ]; then
+			continue
+		fi
+		matched=$((matched + 1))
 		vendor=$(profile_vendor "$profile" || true)
 		case "$vendor" in
-			*/*|..|.) vendor= ;;
+			''|*/*|..|.)
+				warn "非法的平台设备树目录：$profile"
+				failed=1
+				break
+				;;
 		esac
 		dtbs=$(profile_dtbs "$profile" || true)
 		[ -n "$dtbs" ] || {
@@ -257,56 +304,36 @@ normalize_layout() {
 			break
 		}
 		for name in $dtbs; do
-			if [ -n "$vendor" ]; then
-				source=$BOOT_DIR/dtbs/$vendor/$name
-				if [ ! -f "$source" ]; then
-					warn "厂商目录缺少规范设备树：$vendor/$name"
-					failed=1
-					break
-				fi
-			else
-				source=$BOOT_DIR/dtbs/$name
-				if [ ! -f "$source" ]; then
-					warn "无法规范化缺失的设备树：$name"
-					failed=1
-					break
-				fi
+			source=$BOOT_DIR/dtbs/$vendor/$name
+			if [ ! -f "$source" ]; then
+				warn "厂商目录缺少规范设备树：$vendor/$name"
+				failed=1
+				break
 			fi
 			if ! copy_if_different "$source" "$BOOT_DIR/dtbs/$name"; then
 				warn "无法写入扁平设备树：$name"
 				failed=1
 				break
 			fi
-			if [ -n "$vendor" ]; then
-				mkdir -p "$BOOT_DIR/dtbs/$vendor" || {
-					failed=1
-					break
-				}
-				if ! copy_if_different "$source" \
-					"$BOOT_DIR/dtbs/$vendor/$name"; then
-					warn "无法写入厂商设备树：$vendor/$name"
-					failed=1
-					break
-				fi
+			mkdir -p "$BOOT_DIR/dtbs/$vendor" || {
+				failed=1
+				break
+			}
+			if ! copy_if_different "$source" \
+				"$BOOT_DIR/dtbs/$vendor/$name"; then
+				warn "无法写入厂商设备树：$vendor/$name"
+				failed=1
+				break
 			fi
 		done
 		[ "$failed" -eq 0 ] || break
 		base=$(profile_dtb "$profile" base) || base=
 		[ -n "$base" ] || continue
-		if [ -n "$vendor" ]; then
-			source=$BOOT_DIR/dtbs/$vendor/$base
-			if [ ! -f "$source" ]; then
-				warn "无法规范化别名：厂商目录缺少 $vendor/$base"
-				failed=1
-				break
-			fi
-		else
-			source=$BOOT_DIR/dtbs/$base
-			if [ ! -f "$source" ]; then
-				warn "无法规范化别名：缺少 $base"
-				failed=1
-				break
-			fi
+		source=$BOOT_DIR/dtbs/$vendor/$base
+		if [ ! -f "$source" ]; then
+			warn "无法规范化别名：厂商目录缺少 $vendor/$base"
+			failed=1
+			break
 		fi
 		for alias in $(profile_aliases "$profile"); do
 			if ! copy_if_different "$source" "$BOOT_DIR/dtbs/$alias"; then
@@ -314,23 +341,21 @@ normalize_layout() {
 				failed=1
 				break
 			fi
-			if [ -n "$vendor" ]; then
-				mkdir -p "$BOOT_DIR/dtbs/$vendor" || {
-					failed=1
-					break
-				}
-				if ! copy_if_different "$source" \
-					"$BOOT_DIR/dtbs/$vendor/$alias"; then
-					warn "无法写入厂商别名：$vendor/$alias"
-					failed=1
-					break
-				fi
+			mkdir -p "$BOOT_DIR/dtbs/$vendor" || {
+				failed=1
+				break
+			}
+			if ! copy_if_different "$source" \
+				"$BOOT_DIR/dtbs/$vendor/$alias"; then
+				warn "无法写入厂商别名：$vendor/$alias"
+				failed=1
+				break
 			fi
 		done
 		[ "$failed" -eq 0 ] || break
 	done < "$list"
 	rm -f "$list"
-	[ "$failed" -eq 0 ]
+	[ "$failed" -eq 0 ] && [ "$matched" -gt 0 ]
 }
 
 prune_rollback() {

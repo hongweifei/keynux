@@ -61,7 +61,7 @@ makepkg -A
 
 1. **设备树编译**：`make dtbs` 成功，反编译 `-rev6-panel.dtb` 后能看到 `panel@0` 的 compatible 为 `anbernic,rg35xx-plus-rev6-panel`、`panel-mipi-dpi-spi`，并且 `display-engine`、`tcon_lcd0` 存在。
 2. **符号与模块**：`modinfo panel-mipi` 能读到模块信息，`modules.dep` 含 `panel-mipi.ko`；`Image` 的 arm64 头前 4 字节为 `ARM\x64`。
-3. **镜像装配**：`build-image.sh` 日志包含内核镜像与 DTB 的装配记录，启动分区含 `Image`、全部机型的 `dtbs/<DTB>`、`dtbs/<vendor>/<DTB>` 与 `extlinux/extlinux.conf`，并写入 `FDTDIR /dtbs`。
+3. **镜像装配**：`build-image.sh` 日志包含内核镜像与 DTB 的装配记录，启动分区含 `Image`、当前平台机型的 `dtbs/<DTB>`、`dtbs/<平台厂商目录>/<DTB>` 与 `extlinux/extlinux.conf`，并写入 `FDTDIR /dtbs`。
 4. **真机**：先烧录参考发行版确认面板与 PCB 版本，再烧录 Keynux；出现花屏或闪烁时改用另一套 DTB。启动后用 `tests/device-probe.sh` 采集 `drm`、`tcon_lcd`、`panel`、背光与输入设备状态。
 
 ## 边界

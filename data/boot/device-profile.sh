@@ -1,5 +1,6 @@
 #!/bin/sh
-# 机型描述读取库：镜像装配、启动事务与测试共用同一套字段语义。
+# 平台与机型描述读取库：镜像装配、启动事务与测试共用同一套字段语义。
+# 机型描述通过 platform 引用平台，平台目录由 KEYNUX_PLATFORM_DIR 指定。
 
 profile_value() {
 	if [ "$#" -ne 2 ] || [ ! -f "$1" ]; then
@@ -15,8 +16,10 @@ profile_value() {
 			value = substr($0, index($0, "=") + 1)
 			gsub(/^[ \t]+|[ \t]+$/, "", value)
 			print value
+			found = 1
 			exit
 		}
+		END { exit found ? 0 : 1 }
 	' "$1"
 }
 
@@ -25,6 +28,21 @@ profile_paths() {
 		return 1
 	fi
 	find "$1" -maxdepth 1 -type f -name '*.conf' | sort
+}
+
+platform_value() {
+	profile_value "$@"
+}
+
+platform_paths() {
+	profile_paths "$@"
+}
+
+profile_platform() {
+	if [ "$#" -ne 1 ]; then
+		return 1
+	fi
+	profile_value "$1" platform
 }
 
 profile_ids() {
@@ -50,7 +68,13 @@ profile_vendor() {
 	if [ "$#" -ne 1 ]; then
 		return 1
 	fi
-	profile_value "$1" vendor
+	local platform platform_dir
+	platform=$(profile_platform "$1") || return 1
+	case "$platform" in
+		''|*[!A-Za-z0-9._-]*) return 1 ;;
+	esac
+	platform_dir=${KEYNUX_PLATFORM_DIR:-/usr/share/keynux/platforms}
+	platform_value "$platform_dir/$platform.conf" dtb_vendor
 }
 
 profile_aliases() {

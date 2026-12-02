@@ -2,7 +2,7 @@
 
 Keynux 的更新路径是“离线签名包 + 启动分区事务 + pacman 单事务安装 + `/etc/keynux` 备份 + 旧包缓存回退”。`keynux-update` 同时管理根文件系统与启动分区：安装前备份 `/boot` 与当前内核模块，安装后规范化 DTB 布局并校验，校验失败时恢复启动分区与旧包。
 
-启动分区 p1 在运行时通过 `/etc/fstab` 挂载到 `/boot`。内核包安装的 `Image`、厂商 DTB 先写入 p1；`keynux-boot commit` 以 `dtbs/<vendor>/` 为规范来源，重建扁平 DTB 与 U-Boot 别名，确保 U-Boot 读取的文件与本次内核一致。
+启动分区 p1 在运行时通过 `/etc/fstab` 挂载到 `/boot`。内核包安装的 `Image`、厂商 DTB 先写入 p1；`keynux-boot commit` 以平台厂商目录 `dtbs/<平台厂商目录>/` 为规范来源，重建扁平 DTB 与 U-Boot 别名，确保 U-Boot 读取的文件与本次内核一致。
 
 ## 设计边界
 
@@ -141,7 +141,7 @@ stateDiagram-v2
 | 回退时缓存被清理 | 命令拒绝执行并报告缺失包，需重新制作对应版本更新包 |
 | 更新中断电 | 下次启动由 `keynux-boot recover` 恢复 `pending` 中的启动文件与模块 |
 
-`keynux-boot commit` 以厂商目录 `dtbs/<vendor>/` 为规范来源。内核包只安装厂商目录，提交时重建扁平 `dtbs/<dtb>` 与 `aliases` 中的 U-Boot 文件名，避免 U-Boot 继续读取上一代 DTB。校验覆盖 `Image`、`extlinux.conf` 的 `LINUX`、`FDTDIR` 与根分区参数，以及全部机型描述中的 DTB、厂商目录和别名。
+`keynux-boot commit` 以平台厂商目录 `dtbs/<平台厂商目录>/` 为规范来源。内核包只安装厂商目录，提交时重建扁平 `dtbs/<dtb>` 与 `aliases` 中的 U-Boot 文件名，避免 U-Boot 继续读取上一代 DTB。校验覆盖 `Image`、`extlinux.conf` 的 `LINUX`、`FDTDIR` 与根分区参数，以及当前平台机型描述中的 DTB、厂商目录和别名。
 
 ## 与镜像构建的关系
 
@@ -149,7 +149,7 @@ stateDiagram-v2
 
 - p1 在 `/etc/fstab` 中通过 `LABEL=KEYNUX_BOOT` 挂载到 `/boot`，更新器可以直接备份与恢复启动分区。
 - 8MiB 引导前缀与 U-Boot 保持原状；U-Boot 更新仍由镜像或独立引导链流程完成。
-- 内核包安装到 p1 的 `/boot/Image` 与 `/boot/dtbs/<vendor>/`；模块安装到 p2 的 `/usr/lib/modules/<release>/`。
+- 内核包安装到 p1 的 `/boot/Image` 与 `/boot/dtbs/<平台厂商目录>/`；模块安装到 p2 的 `/usr/lib/modules/<release>/`。
 - 镜像构建使用同一套机型描述校验启动分区；运行时 `keynux-boot` 使用安装到 `/usr/lib/keynux/device-profile.sh` 的字段解析库。
 
 ## 运维建议

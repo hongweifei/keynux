@@ -1,12 +1,12 @@
 # 启动分区事务：运行时 /boot 挂载、更新备份、校验、回退与开机恢复。
 pkgname=keynux-boot
 pkgver=0.4.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Keynux 启动分区事务管理"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
-depends=('coreutils' 'util-linux')
+depends=('coreutils' 'util-linux' 'keynux-devices')
 source=()
 
 package() {

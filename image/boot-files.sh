@@ -1,5 +1,5 @@
 #!/bin/bash
-# 多机型启动分区：收集 DTB、建立常见 U-Boot 文件名别名并写入 extlinux 配置。
+# 平台机型启动分区：收集 DTB、建立常见 U-Boot 文件名别名并写入 extlinux 配置。
 
 boot_collect_dtbs() {
 	if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
@@ -38,8 +38,8 @@ boot_install_dtbs() {
 	while IFS= read -r profile; do
 		vendor=$(profile_vendor "$profile") || vendor=
 		case "$vendor" in
-			*/* | .. | .)
-				log "警告: 非法的设备树目录 $vendor"
+			'' | */* | .. | .)
+				log "警告: 非法的平台设备树目录 $vendor"
 				rm -f "$list"
 				return 1
 				;;
@@ -55,13 +55,11 @@ boot_install_dtbs() {
 				rm -f "$list"
 				return 1
 			}
-			if [ -n "$vendor" ]; then
-				mkdir -p "$boot/dtbs/$vendor"
-				cp -f "$source" "$boot/dtbs/$vendor/$name" || {
-					rm -f "$list"
-					return 1
-				}
-			fi
+			mkdir -p "$boot/dtbs/$vendor"
+			cp -f "$source" "$boot/dtbs/$vendor/$name" || {
+				rm -f "$list"
+				return 1
+			}
 		done
 	done < "$list"
 	rm -f "$list"
@@ -79,6 +77,13 @@ boot_install_aliases() {
 	fi
 	while IFS= read -r profile; do
 		vendor=$(profile_vendor "$profile") || vendor=
+		case "$vendor" in
+			'' | */* | .. | .)
+				log "警告: 非法的平台设备树目录 $vendor"
+				rm -f "$list"
+				return 1
+				;;
+		esac
 		dtb=$(profile_dtb "$profile" base) || continue
 		aliases=$(profile_aliases "$profile") || aliases=
 		[ -n "$dtb" ] || continue
@@ -102,22 +107,21 @@ boot_install_aliases() {
 				rm -f "$list"
 				return 1
 			}
-			if [ -n "$vendor" ]; then
-				cp -f "$source" "$boot/dtbs/$vendor/$boot_name" || {
-					rm -f "$list"
-					return 1
-				}
-			fi
+			cp -f "$source" "$boot/dtbs/$vendor/$boot_name" || {
+				rm -f "$list"
+				return 1
+			}
 		done
 	done < "$list"
 	rm -f "$list"
 }
 
 boot_write_extlinux() {
-	if [ "$#" -ne 2 ]; then
+	if [ "$#" -ne 3 ]; then
 		return 1
 	fi
-	local boot=$1 uuid=$2
+	local boot=$1 uuid=$2 console=$3
+	[ -n "$uuid" ] && [ -n "$console" ] || return 1
 	mkdir -p "$boot/extlinux"
 	cat > "$boot/extlinux/extlinux.conf" <<EOF
 DEFAULT keynux
@@ -127,19 +131,20 @@ TIMEOUT 0
 LABEL keynux
   LINUX /Image
   FDTDIR /dtbs
-  APPEND root=PARTUUID=$uuid rw rootwait quiet loglevel=4 console=tty1
+  APPEND root=PARTUUID=$uuid rw rootwait quiet loglevel=4 console=$console
 EOF
 }
 
 boot_write_fstab() {
-	if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
+	if [ "$#" -ne 2 ] || [ ! -d "$1" ]; then
 		return 1
 	fi
-	local root=$1
+	local root=$1 label=$2
+	[ -n "$label" ] || return 1
 	install -d "$root/etc"
 	cat > "$root/etc/fstab" <<EOF
 # 启动分区由 U-Boot 读取，运行时挂载到 /boot 以支持内核、DTB 与 extlinux 的事务化更新。
-LABEL=KEYNUX_BOOT /boot vfat defaults,noatime,umask=0022,nofail,x-systemd.device-timeout=5s 0 2
+LABEL=$label /boot vfat defaults,noatime,umask=0022,nofail,x-systemd.device-timeout=5s 0 2
 EOF
 }
 
@@ -181,17 +186,24 @@ boot_verify() {
 	}
 	while IFS= read -r profile; do
 		vendor=$(profile_vendor "$profile") || vendor=
+		case "$vendor" in
+			'' | */* | .. | .)
+				log "无法解析平台设备树目录"
+				rm -f "$list"
+				return 1
+				;;
+		esac
 		for name in $(profile_dtbs "$profile"); do
 			[ -f "$boot/dtbs/$name" ] || {
 				log "启动分区缺少设备树 $name"
 				rm -f "$list"
 				return 1
 			}
-			if [ -n "$vendor" ] && [ ! -f "$boot/dtbs/$vendor/$name" ]; then
+			[ -f "$boot/dtbs/$vendor/$name" ] || {
 				log "启动分区缺少厂商设备树 $vendor/$name"
 				rm -f "$list"
 				return 1
-			fi
+			}
 		done
 		for alias in $(profile_aliases "$profile"); do
 			[ -f "$boot/dtbs/$alias" ] || {
@@ -199,11 +211,11 @@ boot_verify() {
 				rm -f "$list"
 				return 1
 			}
-			if [ -n "$vendor" ] && [ ! -f "$boot/dtbs/$vendor/$alias" ]; then
+			[ -f "$boot/dtbs/$vendor/$alias" ] || {
 				log "启动分区缺少厂商别名 $vendor/$alias"
 				rm -f "$list"
 				return 1
-			fi
+			}
 		done
 	done < "$list"
 	rm -f "$list"

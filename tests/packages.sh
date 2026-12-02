@@ -45,6 +45,9 @@ check "启动包安装事务命令" "$(grep -c 'data/boot/keynux-boot' "$PKGS/ke
 check "启动包安装字段库" "$(grep -c 'data/boot/device-profile.sh' "$PKGS/keynux-boot/PKGBUILD" || true)" "1"
 check "启动包安装恢复单元" "$(grep -c 'keynux-boot-recover.service' "$PKGS/keynux-boot/PKGBUILD" || true)" "2"
 check "机型包安装设备描述" "$(grep -c 'data/devices' "$PKGS/keynux-devices/PKGBUILD" || true)" "1"
+check "机型包安装平台描述" "$(grep -c 'data/platforms' "$PKGS/keynux-devices/PKGBUILD" || true)" "1"
+check "启动包依赖机型包" \
+	"$(grep -c "depends=('coreutils' 'util-linux' 'keynux-devices')" "$PKGS/keynux-boot/PKGBUILD" || true)" "1"
 
 check "镜像构建顺序" \
 	"$(grep -c 'keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system' "$ROOT/image/build-image.sh" || true)" "1"

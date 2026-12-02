@@ -14,6 +14,8 @@ export KEYNUX_BOOT_DIR=$WORK/boot
 export KEYNUX_BOOT_STATE=$WORK/state
 export KEYNUX_MODULES_DIR=$WORK/modules
 export KEYNUX_DEVICE_DIR=$WORK/profiles
+export KEYNUX_PLATFORM_DIR=$WORK/platforms
+export KEYNUX_PLATFORM_MARKER=$WORK/platform
 export KEYNUX_PROFILE_LIB=$ROOT/data/boot/device-profile.sh
 
 PASS=0
@@ -24,9 +26,19 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 $3，实际 $2
 run() { sh "$PROGRAM" "$@"; }
 
 setup() {
-	rm -rf "$KEYNUX_BOOT_DIR" "$KEYNUX_BOOT_STATE" "$KEYNUX_MODULES_DIR" "$KEYNUX_DEVICE_DIR"
+	rm -rf "$KEYNUX_BOOT_DIR" "$KEYNUX_BOOT_STATE" "$KEYNUX_MODULES_DIR" \
+		"$KEYNUX_DEVICE_DIR" "$KEYNUX_PLATFORM_DIR"
+	rm -f "$KEYNUX_PLATFORM_MARKER"
 	mkdir -p "$KEYNUX_BOOT_DIR/dtbs/allwinner" "$KEYNUX_BOOT_DIR/extlinux"
-	mkdir -p "$KEYNUX_MODULES_DIR/6.0-test/kernel" "$KEYNUX_DEVICE_DIR"
+	mkdir -p "$KEYNUX_MODULES_DIR/6.0-test/kernel" "$KEYNUX_DEVICE_DIR" \
+		"$KEYNUX_PLATFORM_DIR"
+	cat > "$KEYNUX_PLATFORM_DIR/test-platform.conf" <<'EOF'
+id = test-platform
+name = Test Platform
+arch = aarch64
+soc = test-soc
+dtb_vendor = allwinner
+EOF
 	printf 'old-Image\n' > "$KEYNUX_BOOT_DIR/Image"
 	printf 'old-dtb\n' > "$KEYNUX_BOOT_DIR/dtbs/test.dtb"
 	printf 'old-dtb\n' > "$KEYNUX_BOOT_DIR/dtbs/allwinner/test.dtb"
@@ -44,8 +56,8 @@ LABEL keynux
 EOF
 	cat > "$KEYNUX_DEVICE_DIR/test.conf" <<'EOF'
 id = test
+platform = test-platform
 dtb = test.dtb
-vendor = allwinner
 aliases = test.dtb test-alias.dtb
 EOF
 	printf 'old-module\n' > "$KEYNUX_MODULES_DIR/6.0-test/kernel/test.ko"
@@ -55,6 +67,40 @@ setup
 run verify --strict >/dev/null
 ok "初始启动分区通过严格校验"
 
+setup
+grep -v '^platform = ' "$KEYNUX_DEVICE_DIR/test.conf" > "$WORK/test.conf"
+mv "$WORK/test.conf" "$KEYNUX_DEVICE_DIR/test.conf"
+if run verify --strict >/dev/null 2>&1; then
+	bad "机型缺少平台时严格校验失败"
+else
+	ok "机型缺少平台时严格校验失败"
+fi
+
+setup
+cat > "$KEYNUX_PLATFORM_DIR/other-platform.conf" <<'EOF'
+id = other-platform
+name = Other Platform
+arch = aarch64
+soc = other-soc
+dtb_vendor = othervendor
+EOF
+cat > "$KEYNUX_DEVICE_DIR/other.conf" <<'EOF'
+id = other
+platform = other-platform
+dtb = other.dtb
+aliases = other.dtb
+EOF
+printf 'test-platform\n' > "$KEYNUX_PLATFORM_MARKER"
+run verify --strict >/dev/null
+ok "按已安装平台过滤其他平台机型"
+rm -f "$KEYNUX_DEVICE_DIR/test.conf"
+if run verify --strict >/dev/null 2>&1; then
+	bad "已安装平台没有机型时严格校验失败"
+else
+	ok "已安装平台没有机型时严格校验失败"
+fi
+
+setup
 run begin >/dev/null
 check "生成待处理事务" "$([ -f "$KEYNUX_BOOT_STATE/pending" ] && echo yes || echo no)" "yes"
 check "备份旧内核" "$(cat "$KEYNUX_BOOT_STATE/txns/"*/boot/Image)" "old-Image"
