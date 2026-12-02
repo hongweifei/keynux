@@ -8,6 +8,7 @@ PortMaster 以 MIT 许可发布，安装包由官方 GitHub Releases 提供。Ke
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import sys
 import tempfile
@@ -79,6 +80,12 @@ def install(destination: Path) -> int:
         if destination.exists():
             shutil.rmtree(destination)
         shutil.move(str(source), str(destination))
+        for name in ("PortMaster.sh", "pugwash"):
+            path = destination / name
+            if path.is_file():
+                os.chmod(path, 0o755)
+        for path in destination.glob("*.aarch64"):
+            os.chmod(path, 0o755)
         (destination / ".keynux-version").write_text(
             expected[0] + "\n", encoding="utf-8")
         print("PortMaster 已安装到 " + str(destination), flush=True)

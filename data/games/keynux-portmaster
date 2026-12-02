@@ -12,4 +12,4 @@ if [ ! -x "$PM_DIR/PortMaster.sh" ]; then
 fi
 
 export PM_CUR_TTY=${PM_CUR_TTY:-/dev/tty0}
-exec "$PM_DIR/PortMaster.sh" "$@"
+exec bash "$PM_DIR/PortMaster.sh" "$@"
