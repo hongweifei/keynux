@@ -104,7 +104,7 @@ executable(
 
 executable(
   'keynuxctl',
-  kx_ctl_sources,
+  kx_ctl_sources + kx_util_sources,
   include_directories: kx_inc,
   c_args: kx_cflags,
   link_args: kx_link_args,
