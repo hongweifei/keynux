@@ -82,7 +82,7 @@ WAYLAND_DISPLAY=wayland-0 foot &
 # 编译无警告
 meson setup build --buildtype=debug -Dwerror=true && ninja -C build
 
-# 无头冒烟：48 项断言覆盖窗口、标签、机型、启动器、设置中心、电源、输入法、屏幕键盘、缩放、截屏与退出
+# 无头冒烟：51 项断言覆盖窗口、标签、机型、启动器、设置中心、电源、输入法、屏幕键盘、缩放、截屏与退出
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 
 # 机型描述与更新清单测试

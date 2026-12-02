@@ -4,6 +4,7 @@
 #include "keynux/library.h"
 #include "keynux/output.h"
 #include "keynux/power.h"
+#include "keynux/text_input.h"
 #include "keynux/view.h"
 
 #include <stdio.h>
@@ -282,6 +283,13 @@ void kx_ui_update_all(struct kx_server *server) {
 	wl_list_for_each(output, &server->outputs, link) {
 		kx_ui_update(output->ui);
 	}
+
+	/* 启动器、设置、电源菜单与首页接管键盘时，暂停文本输入，
+	 * 避免输入法继续持有键盘焦点；关闭后恢复到活动窗口。 */
+	bool overlay = kx_ui_captures_keyboard(server);
+	struct wlr_surface *surface = (!overlay && server->active != NULL)
+		? server->active->surface : NULL;
+	kx_text_input_set_focus(server, surface);
 }
 
 void kx_ui_tick(struct kx_server *server) {
@@ -382,6 +390,17 @@ bool kx_ui_launcher_is_open(struct kx_server *server) {
 	struct kx_output *output = server->focused_output;
 	return output != NULL && output->ui != NULL &&
 		output->ui->launcher_open && !output->ui->game_mode;
+}
+
+bool kx_ui_captures_keyboard(struct kx_server *server) {
+	struct kx_output *output = server->focused_output;
+	if (output == NULL || output->ui == NULL ||
+			output->ui->game_mode) {
+		return false;
+	}
+	struct kx_ui *ui = output->ui;
+	return ui->launcher_open || ui->settings_open ||
+		ui->power_open || ui->home_visible;
 }
 
 void kx_ui_launcher_toggle(struct kx_server *server) {

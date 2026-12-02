@@ -251,7 +251,8 @@ static void handle_text_input_enable(struct wl_listener *listener, void *data) {
 		wl_container_of(listener, text_input, enable);
 	struct kx_text_input_relay *relay = text_input->relay;
 	if (text_input->input->focused_surface == NULL ||
-			relay->input_method == NULL) {
+			relay->input_method == NULL ||
+			focused_text_input(relay) != text_input) {
 		return;
 	}
 	wlr_input_method_v2_send_activate(relay->input_method);
@@ -265,7 +266,8 @@ static void handle_text_input_commit(struct wl_listener *listener,
 		wl_container_of(listener, text_input, commit);
 	struct kx_text_input_relay *relay = text_input->relay;
 	if (text_input->input->focused_surface == NULL ||
-			!text_input->input->current_enabled) {
+			!text_input->input->current_enabled ||
+			focused_text_input(relay) != text_input) {
 		return;
 	}
 	if (relay->input_method != NULL && !relay->input_method->active) {
@@ -279,7 +281,8 @@ static void handle_text_input_disable(struct wl_listener *listener,
 	(void)data;
 	struct kx_text_input *text_input =
 		wl_container_of(listener, text_input, disable);
-	if (text_input->input->focused_surface == NULL) {
+	if (text_input->input->focused_surface == NULL ||
+			focused_text_input(text_input->relay) != text_input) {
 		return;
 	}
 	relay_disable_text_input(text_input->relay, text_input->input);
@@ -513,7 +516,16 @@ static void handle_new_input_method(struct wl_listener *listener, void *data) {
 	struct kx_text_input *pending = NULL;
 	struct kx_text_input *text_input;
 	wl_list_for_each(text_input, &relay->text_inputs, link) {
-		if (text_input->pending_focus != NULL) {
+		if (text_input->pending_focus == NULL) {
+			continue;
+		}
+		if (pending == NULL) {
+			pending = text_input;
+		}
+		/* 多个客户端同时等待输入法时，优先恢复活动窗口的那一个。 */
+		if (relay->server->active != NULL &&
+				view_for_surface(relay->server,
+					text_input->pending_focus) == relay->server->active) {
 			pending = text_input;
 			break;
 		}
@@ -561,6 +573,11 @@ void kx_text_input_set_focus(struct kx_server *server,
 		}
 		if (relay->input_method != NULL) {
 			wlr_text_input_v3_send_enter(text_input->input, surface);
+			if (text_input->input->current_enabled &&
+					!relay->input_method->active) {
+				wlr_input_method_v2_send_activate(relay->input_method);
+				relay_send_im_state(relay, text_input->input);
+			}
 		} else {
 			text_input_set_pending(text_input, surface);
 		}
@@ -617,6 +634,14 @@ bool kx_text_input_handle_modifiers(struct kx_server *server,
 	wlr_input_method_keyboard_grab_v2_set_keyboard(grab, keyboard);
 	wlr_input_method_keyboard_grab_v2_send_modifiers(grab, modifiers);
 	return true;
+}
+
+void kx_text_input_refresh(struct kx_server *server) {
+	if (server == NULL || server->text_input == NULL) {
+		return;
+	}
+	relay_update_popups(
+		(struct kx_text_input_relay *)server->text_input);
 }
 
 void kx_text_input_get_state(struct kx_server *server,

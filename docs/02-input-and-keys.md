@@ -167,6 +167,8 @@ sequenceDiagram
 键盘与候选窗：
 
 - 输入法抓取键盘期间，`seat.c` 先把按键与修饰键转发给 `wlr_input_method_keyboard_grab_v2`；输入法自身虚拟键盘注入的事件不会再送回抓取对象，避免回环。
+- 电源键与音量键在输入法之前处理，抓取期间仍可调节音量与休眠；启动器、设置中心、电源菜单或首页接管键盘时暂停输入法转发，关闭后恢复活动窗口。
+- 掌机的 `L1` 组合走独立的手柄 evdev 通道，不经过 `wlr_keyboard`，输入法抓取不会影响切标签与关窗口。
 - `zwp_input_popup_surface_v2` 候选窗放入 `ime_tree`，按文本光标矩形定位；下方空间不足时翻到光标上方，并限制在输出范围内。
 
 配置与运行环境：
@@ -176,7 +178,7 @@ sequenceDiagram
 ime_command = fcitx5 -d --replace
 ```
 
-`ime_command` 为空时不启动输入法，无头冒烟使用这一默认值。会话设置 `GTK_IM_MODULE=fcitx`、`QT_IM_MODULE=fcitx`、`XMODIFIERS=@im=fcitx`、`SDL_IM_MODULE=fcitx`；镜像生成 `zh_CN.UTF-8`，默认输入法为 `pinyin`，配置位于 `/etc/xdg/fcitx5/profile`。
+`ime_command` 为空时不启动输入法，无头冒烟使用这一默认值。会话设置 `GTK_IM_MODULE=fcitx`、`QT_IM_MODULE=fcitx`、`XMODIFIERS=@im=fcitx`、`SDL_IM_MODULE=fcitx`；镜像生成 `zh_CN.UTF-8`，默认输入法为 `pinyin`，配置位于 `/etc/xdg/fcitx5/profile`。`keynux-session` 同时纠正 `LANG`、`LC_ALL`、`LC_CTYPE` 中的 `C`/`POSIX` 值，避免高优先级变量把终端退回单字节编码。
 
 QEMU 端到端测试用最小 `input-method-v2` 测试桩验证了 `activate`、`commit_string("中文")` 与 foot 终端落地；真实 fcitx5 的候选窗绘制、候选点击和真机内存占用仍待验证。
 

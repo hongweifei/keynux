@@ -21,6 +21,9 @@ struct kx_ime_state {
 struct kx_text_input *kx_text_input_create(struct kx_server *server);
 void kx_text_input_destroy(struct kx_text_input *text_input);
 
+/* 窗口几何变化后重算候选窗位置。 */
+void kx_text_input_refresh(struct kx_server *server);
+
 /* 键盘焦点变化时同步输入法上下文；surface 为 NULL 表示失焦。 */
 void kx_text_input_set_focus(struct kx_server *server,
 	struct wlr_surface *surface);

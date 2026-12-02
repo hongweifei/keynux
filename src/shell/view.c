@@ -363,6 +363,7 @@ void kx_view_apply_geometry(struct kx_view *view) {
 			wlr_xwayland_surface_configure(view->xwayland_surface, 0, 0,
 				view->geom.width, view->geom.height);
 		}
+		kx_text_input_refresh(view->server);
 		return;
 	}
 
@@ -440,6 +441,7 @@ void kx_view_apply_geometry(struct kx_view *view) {
 		wlr_scene_node_set_enabled(&view->content->node, false);
 		kx_view_refresh_scale(view);
 	}
+	kx_text_input_refresh(view->server);
 }
 
 void kx_view_set_scale_mode(struct kx_view *view, enum kx_scale_mode mode) {

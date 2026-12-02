@@ -235,6 +235,7 @@ if [ "$ime_inputs" -ge 1 ]; then
 else
 	bad "客户端已注册文本输入（实际 $ime_inputs）"
 fi
+check "候选窗初始未创建" "$(state_ime popups)" "0"
 
 echo "== 屏幕键盘"
 if [ -n "$WVKBD" ]; then
@@ -267,9 +268,16 @@ ctl tab.close >/dev/null
 check "关闭一个标签后剩 1 个" "$(state_field views)" "1"
 ctl tab.close >/dev/null
 check "关闭全部标签" "$(state_field views)" "0"
+check "窗口关闭后文本输入注销" "$(state_ime textInputs)" "0"
 
 ctl "view.launch" "exec /usr/bin/foot" >/dev/null
 wait_views 1 "view.launch 启动新窗口"
+ime_inputs=$(state_ime textInputs)
+if [ "$ime_inputs" -ge 1 ]; then
+	ok "新窗口重新注册文本输入"
+else
+	bad "新窗口重新注册文本输入（实际 $ime_inputs）"
+fi
 
 ctl session.quit >/dev/null
 i=0

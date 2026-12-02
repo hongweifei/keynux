@@ -23,9 +23,16 @@ export CLUTTER_BACKEND=wayland
 export ELM_DISPLAY=wl
 export KEYNUX_SESSION=1
 
-# 中文环境：避免从 systemd 继承 C/POSIX，导致终端按单字节编码处理输入
+# 中文环境：避免从 systemd 继承 C/POSIX，导致终端按单字节编码处理输入。
+# LC_ALL 与 LC_CTYPE 的优先级高于 LANG，需要一并纠正。
 case "${LANG:-}" in
 ""|C|POSIX) export LANG=zh_CN.UTF-8 ;;
+esac
+case "${LC_ALL:-}" in
+C|POSIX) export LC_ALL=zh_CN.UTF-8 ;;
+esac
+case "${LC_CTYPE:-}" in
+C|POSIX) export LC_CTYPE=zh_CN.UTF-8 ;;
 esac
 
 # 键盘布局与输入法

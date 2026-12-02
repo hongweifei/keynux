@@ -28,6 +28,9 @@ void kx_ui_set_game_mode(struct kx_ui *ui, bool enabled);
 
 /* 启动器属于当前聚焦输出 */
 bool kx_ui_launcher_is_open(struct kx_server *server);
+
+/* 启动器、设置、电源菜单或首页已接管键盘。 */
+bool kx_ui_captures_keyboard(struct kx_server *server);
 void kx_ui_launcher_toggle(struct kx_server *server);
 /* games=true 打开游戏库，false 打开应用列表；已打开时直接切换。 */
 void kx_ui_launcher_show(struct kx_server *server, bool games);
