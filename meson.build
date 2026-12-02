@@ -54,42 +54,10 @@ lvgl_dep = declare_dependency(
 
 kx_deps = [wlroots, wayland_server, wayland_protocols, xkbcommon, pixman,
   drm, freetype, lvgl_dep, math]
-kx_inc = include_directories('include')
+kx_inc = include_directories('include', 'src')
+pkg_inc = include_directories('src/pkg')
 
-kx_sources = files(
-  'src/main.c',
-  'src/core/app.c',
-  'src/core/focus.c',
-  'src/core/output.c',
-  'src/core/config.c',
-  'src/core/device.c',
-  'src/core/power.c',
-  'src/core/snapshot.c',
-  'src/shell/view.c',
-  'src/shell/xdg.c',
-  'src/shell/layer.c',
-  'src/shell/game.c',
-  'src/shell/layout.c',
-  'src/shell/scale.c',
-  'src/input/input.c',
-  'src/input/pad.c',
-  'src/input/seat.c',
-  'src/input/text_input.c',
-  'src/game/library.c',
-  'src/ipc/ipc.c',
-  'src/ui/ui.c',
-  'src/ui/ui_surface.c',
-  'src/ui/ui_theme.c',
-  'src/ui/ui_apps.c',
-  'src/ui/ui_bar.c',
-  'src/ui/ui_overlay.c',
-  'src/ui/ui_power.c',
-  'src/ui/ui_settings.c',
-  'src/ui/ui_appmgr.c',
-  'src/ui/appmgr_client.c',
-  'src/ui/ui_services.c',
-  'src/ui/services_client.c',
-)
+subdir('src')
 
 kx_link_args = []
 cross_sysroot = meson.get_external_property('sys_root', '')
@@ -120,23 +88,23 @@ executable(
 
 executable(
   'keynux-pkgd',
-  files('src/pkg/pkgd.c', 'src/pkg/common.c'),
-  include_directories: include_directories('src/pkg'),
+  kx_pkgd_sources,
+  include_directories: [kx_inc, pkg_inc],
   c_args: ['-D_GNU_SOURCE'],
   install: false,
 )
 
 executable(
   'keynux-pkg',
-  files('src/pkg/ctl.c', 'src/pkg/common.c'),
-  include_directories: include_directories('src/pkg'),
+  kx_pkg_sources,
+  include_directories: [kx_inc, pkg_inc],
   c_args: ['-D_GNU_SOURCE'],
   install: false,
 )
 
 executable(
   'keynuxctl',
-  files('src/ipc/ctl.c'),
+  kx_ctl_sources,
   include_directories: kx_inc,
   c_args: kx_cflags,
   link_args: kx_link_args,

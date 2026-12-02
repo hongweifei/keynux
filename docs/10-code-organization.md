@@ -7,13 +7,15 @@ Keynux 采用按领域分层的单进程结构。仓库根即 Meson 项目根，
 ```
 src/
   main.c              命令行入口
+  meson.build         源码聚合：按领域收集源文件
   core/               进程生命周期、焦点、输出、配置、机型、电源、截图
   input/              Wayland seat、手柄 evdev 后端、按键语义与输入法桥接
   game/               ROM 扫描、扩展名到 libretro 核心的映射、启动命令
   shell/              XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
-  ui/                 LVGL 界面、主题、桌面项扫描、游戏库、设置中心、应用管理、网络服务、客户端适配与电源菜单
+  ui/                 LVGL 界面、公共界面设施、主题、桌面项扫描、游戏库、设置中心、应用管理、网络服务、客户端适配与电源菜单
   pkg/                root 软件包服务、协议、清单工具与 keynux-pkg 客户端
-  ipc/                Unix 套接字服务与 keynuxctl
+  ipc/                控制套接字、请求解析、状态序列化、命令分发与 keynuxctl
+  util/               跨模块文本缓冲区与 JSON 字符串转义
 include/keynux/       按领域拆分的公共接口
 data/session/         会话脚本、应用画像、应用专用配置、systemd 单元
 data/cli/             产品命令行入口、状态汇总、运行诊断与桌面项
@@ -61,12 +63,20 @@ flowchart TD
     INPUT --> FOCUS
     INPUT --> GAME[shell/game<br/>游戏直通]
     GAME --> VIEW
+    IPC[ipc/ipc<br/>传输与客户端] --> IPCREQ[ipc/request<br/>字段读取]
+    IPC --> IPCSTATE[ipc/state<br/>状态序列化]
+    IPC --> IPCCMD[ipc/commands<br/>命令分发]
+    IPCSTATE --> UI
+    IPCCMD --> APPMGR[ui/ui_appmgr<br/>应用管理界面]
+    IPCCMD --> SVCMGR[ui/ui_services<br/>网络服务界面]
     IPC --> LAYOUT
     IPC --> GAME
     IPC --> VIEW
     IPC --> SNAPSHOT[core/snapshot<br/>截图]
-    IPC --> APPMGR[ui/ui_appmgr<br/>应用管理界面]
-    IPC --> SVCMGR[ui/ui_services<br/>网络服务界面]
+    UI --> KIT[ui/ui_kit<br/>配色、标签、哈希]
+    IPCSTATE --> BUF[util/buf<br/>文本缓冲区]
+    IPCCMD --> BUF
+    IPCREQ --> BUF
     APPMGR --> APPMGRCLI[ui/appmgr_client<br/>清单、状态与动作]
     SVCMGR --> SVMCLI[ui/services_client<br/>登记表、状态与动作]
     APPMGRCLI --> PKGCLI[keynux-pkg<br/>命令行客户端]
@@ -104,6 +114,25 @@ flowchart TD
 
 产品入口位于 `data/cli/`，同样以 shell 脚本交付。`keynux` 只负责解析子命令与调用底层工具；`lib/common.sh` 保存路径约定与系统事实读取，`lib/status.sh` 负责总览与机器可读输出，`lib/doctor.sh` 负责只读诊断。入口不直接执行 pacman、systemctl 或启动事务，权限边界与底层工具保持一致。
 
+## 构建分层
+
+`meson.build` 只保留项目选项、依赖与可执行文件声明。源码清单由 `src/meson.build` 聚合，每个领域目录自带 `meson.build` 并导出自己的源文件列表：
+
+- `src/core`、`src/shell`、`src/input`、`src/game`、`src/ui`、`src/ipc` 分别维护领域源文件。
+- `src/util` 提供跨领域的基础设施，先于其他领域加入聚合列表。
+- `src/pkg` 维护 `keynux-pkgd` 与 `keynux-pkg` 的独立源文件集合，包服务与合成器不共享构建目标。
+- `keynuxctl` 只引用 IPC 客户端源文件，不链接界面、输入或合成器实现。
+
+领域之间的调用通过 `include/keynux` 的公共接口完成；构建文件只表达文件归属，不复制依赖关系。
+
+## 公共设施
+
+`src/util/buf.c` 统一可变文本缓冲区，提供追加、格式化、JSON 字符串转义与所有权转移。IPC 请求构造、状态序列化与包服务负载共用这一实现。
+
+`src/ui/ui_kit.c` 统一界面配色、标签创建、FNV 哈希、屏幕切换、单调时钟与首字素提取。界面页面只描述布局与交互，不再各自复制这些基础函数。
+
+IPC 按职责拆分为四个编译单元：`ipc.c` 管理套接字与客户端生命周期，`request.c` 读取请求字段，`state.c` 生成会话状态，`commands.c` 分发命令。`kx_ipc_dispatch()` 保留为公共入口，内部转交 `commands.c`。
+
 ## 命名约定
 
 - 公共函数以 `kx_<模块>_` 开头，例如 `kx_layout_relayout()`、`kx_seat_init()`。
@@ -123,5 +152,6 @@ ninja -C build
 ## 约束
 
 - 目录、头文件路径与函数签名以当前版本为唯一来源。
+- 新增领域目录时同时新增该目录的 `meson.build`，并在 `src/meson.build` 中登记源文件集合。
 - 新增模块时先定义头文件与依赖方向，再实现源文件。
 - 修改 `src/core/app.c` 的装配顺序时，必须同步更新本文件的模块图与 `docs/01-architecture.md` 的职责表。

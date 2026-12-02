@@ -51,9 +51,10 @@ src/                合成器与 keynuxctl（C11 + wlroots 0.20）
   core/             生命周期、焦点、输出、配置、电源、截图
   input/            Wayland seat、手柄 evdev 后端与按键语义
   shell/            XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
-  ui/               LVGL 顶栏、首页、启动器、游戏库、设置中心、电源菜单、字体与 .desktop 扫描
+  ui/               LVGL 顶栏、首页、启动器、游戏库、设置中心、电源菜单、公共界面设施与 .desktop 扫描
   pkg/              root 软件包服务、协议与 keynux-pkg 命令行
-  ipc/              Unix 套接字服务与 keynuxctl
+  ipc/              控制套接字、请求解析、状态序列化、命令分发与 keynuxctl
+  util/             文本缓冲区与 JSON 字符串转义
 include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、应用专用配置、systemd 单元
 data/cli/           产品命令行入口：总览、诊断与组件子命令

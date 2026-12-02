@@ -98,6 +98,7 @@ flowchart TB
 | `src/game/library.c` | ROM 扫描、扩展名到核心映射、RetroArch 启动命令 | `kx_game`、`keynux-launch` |
 | `src/shell/scale.c` | 离屏渲染与缩放贴图 | `wlr_allocator`、`wlr_render_pass` |
 | `src/ui/ui.c` | LVGL 生命周期、display/flush、每输出字体选择 | LVGL、`kx_ui_surface` |
+| `src/ui/ui_kit.c` | 统一配色、标签、哈希、屏幕切换与时间读取 | LVGL |
 | `src/ui/ui_surface.c` | ARGB8888 CPU 表面提交为 `wlr_buffer` | `wlr_scene_buffer` |
 | `src/ui/ui_theme.c` | FreeType 字体加载、640/720 两档字号与回退 | `freetype2` |
 | `src/ui/ui_apps.c` | `.desktop` 扫描、字段码清理、画像推断、排序与终端回退 | `dirent.h` |
@@ -112,10 +113,14 @@ flowchart TB
 | `src/pkg/pkgd.c` | root 软件包服务：请求校验、pacman 任务、状态与日志 | Unix socket、`pacman` |
 | `src/pkg/ctl.c` | `keynux-pkg` 命令行客户端 | Unix socket、`pkg_protocol.h` |
 | `src/pkg/common.c` | 包名校验、清单解析与套接字请求 | `dirent.h`、Unix socket |
-| `src/ipc/ipc.c` | 行式 JSON 控制接口 | `wl_event_loop` |
-| `src/ipc/ctl.c` | `keynuxctl` 命令行客户端 | Unix socket |
+| `src/util/buf.c` | 可变文本缓冲区与 JSON 字符串转义 | 无 |
+| `src/ipc/ipc.c` | 控制套接字、客户端生命周期与请求边界 | `wl_event_loop` |
+| `src/ipc/request.c` | 行式请求的字符串与整数字段读取 | `util/buf.h` |
+| `src/ipc/state.c` | 会话状态序列化 | `ui.h`、`power.h`、`view.h` |
+| `src/ipc/commands.c` | 命令到合成器与界面接口的分发 | `ui.h`、`layout.h`、`game.h` |
+| `src/ipc/ctl.c` | `keynuxctl` 命令行客户端 | Unix socket、`util/buf.h` |
 
-依赖方向保持单向：`include/keynux/core.h` 仅描述共享状态，模块函数声明位于各模块同名头文件。`src/core/app.c` 是唯一装配点，按 `seat → text_input → xdg → layer` 顺序注册监听器；输入模块内部由 `pad` 负责设备、`input` 负责语义。`config` 保持独立；`device` 依赖 `config` 字段与设备树文件；`ui_surface` 依赖 wlroots 缓冲类型；`shell` 依赖窗口与布局接口，UI 通过 `ui.h` 暴露状态查询与按键消费；应用管理与网络服务分别经 `appmgr_client`、`services_client` 调用命令行，界面层不直接拼装命令或解析输出。启动配置顺序为 `config_init → device_detect → device_apply → 系统配置 → 用户配置`。
+依赖方向保持单向：`include/keynux/core.h` 仅描述共享状态，模块函数声明位于各模块同名头文件。`src/core/app.c` 是唯一装配点，按 `seat → text_input → xdg → layer` 顺序注册监听器；输入模块内部由 `pad` 负责设备、`input` 负责语义。`config` 保持独立；`device` 依赖 `config` 字段与设备树文件；`ui_surface` 依赖 wlroots 缓冲类型；`shell` 依赖窗口与布局接口，UI 通过 `ui.h` 暴露状态查询与按键消费；应用管理与网络服务分别经 `appmgr_client`、`services_client` 调用命令行，界面层不直接拼装命令或解析输出。IPC 以 `ipc.c` 为传输边界，`request.c` 只解析字段，`state.c` 只序列化状态，`commands.c` 只做命令分发。启动配置顺序为 `config_init → device_detect → device_apply → 系统配置 → 用户配置`。
 
 ## 一帧的数据流
 

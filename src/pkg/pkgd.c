@@ -1,5 +1,6 @@
 /* keynux-pkgd：以 root 运行的软件包服务，校验请求并执行 pacman 事务。 */
 #include "pkg_protocol.h"
+#include "util/buf.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -8,7 +9,6 @@
 #include <grp.h>
 #include <poll.h>
 #include <signal.h>
-#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -26,12 +26,6 @@
 
 #define MAX_PACKAGES 8
 #define MAX_CATALOG 64
-
-struct buffer {
-	char *data;
-	size_t length;
-	size_t capacity;
-};
 
 struct package_status {
 	char state[16];
@@ -64,60 +58,6 @@ static struct package_status status = {
 	.state = "idle",
 	.message = "就绪",
 };
-
-static bool buffer_reserve(struct buffer *buffer, size_t extra) {
-	if (extra > SIZE_MAX - buffer->length - 1) {
-		return false;
-	}
-	size_t needed = buffer->length + extra + 1;
-	if (needed <= buffer->capacity) {
-		return true;
-	}
-	size_t capacity = buffer->capacity == 0 ? 512 : buffer->capacity;
-	while (capacity < needed) {
-		if (capacity > SIZE_MAX / 2) {
-			capacity = needed;
-			break;
-		}
-		capacity *= 2;
-	}
-	char *data = realloc(buffer->data, capacity);
-	if (data == NULL) {
-		return false;
-	}
-	buffer->data = data;
-	buffer->capacity = capacity;
-	return true;
-}
-
-static bool buffer_addf(struct buffer *buffer, const char *format, ...) {
-	va_list args;
-	va_list copy;
-	va_start(args, format);
-	va_copy(copy, args);
-	int needed = vsnprintf(NULL, 0, format, args);
-	va_end(args);
-	if (needed < 0) {
-		va_end(copy);
-		return false;
-	}
-	if (!buffer_reserve(buffer, (size_t)needed)) {
-		va_end(copy);
-		return false;
-	}
-	vsnprintf(buffer->data + buffer->length,
-		buffer->capacity - buffer->length, format, copy);
-	va_end(copy);
-	buffer->length += (size_t)needed;
-	return true;
-}
-
-static void buffer_destroy(struct buffer *buffer) {
-	free(buffer->data);
-	buffer->data = NULL;
-	buffer->length = 0;
-	buffer->capacity = 0;
-}
 
 static void timestamp(char *out, size_t size) {
 	time_t now = time(NULL);
@@ -517,7 +457,7 @@ static void send_all(int fd, const char *data, size_t length) {
 	}
 }
 
-static void send_ok(int fd, struct buffer *payload) {
+static void send_ok(int fd, struct kx_buf *payload) {
 	send_all(fd, "OK\n", 3);
 	if (payload != NULL && payload->data != NULL) {
 		send_all(fd, payload->data, payload->length);
@@ -536,7 +476,7 @@ static void send_error(int fd, const char *message) {
 	}
 }
 
-static int installed_apps(struct buffer *payload) {
+static int installed_apps(struct kx_buf *payload) {
 	struct kx_pkg_catalog_entry entries[MAX_CATALOG];
 	int count = kx_pkg_load_catalog(catalog_path, entries, MAX_CATALOG);
 	int emitted = 0;
@@ -544,7 +484,7 @@ static int installed_apps(struct buffer *payload) {
 		char version[64];
 		int installed = installed_version(entries[i].package, version,
 			sizeof(version));
-		if (!buffer_addf(payload, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n",
+		if (!kx_buf_addf(payload, "%s\t%s\t%s\t%s\t%d\t%s\t%s\n",
 				entries[i].id, entries[i].name, entries[i].package,
 				version, installed, entries[i].comment,
 				entries[i].category)) {
@@ -555,7 +495,7 @@ static int installed_apps(struct buffer *payload) {
 	return emitted;
 }
 
-static int search_packages(const char *query, struct buffer *payload) {
+static int search_packages(const char *query, struct kx_buf *payload) {
 	const char *argv[] = {pacman_path, "-Ss", "--", query, NULL};
 	int code = 0;
 	char *output = run_capture(argv, &code);
@@ -592,7 +532,7 @@ static int search_packages(const char *query, struct buffer *payload) {
 		} else if (name[0] != '\0') {
 			const char *comment = line;
 			while (*comment == ' ' || *comment == '\t') comment++;
-			buffer_addf(payload, "%s\t%s\t%s\t%d\t%s\n", repo,
+			kx_buf_addf(payload, "%s\t%s\t%s\t%d\t%s\n", repo,
 				name, version, installed, comment);
 			emitted++;
 			name[0] = '\0';
@@ -603,7 +543,7 @@ static int search_packages(const char *query, struct buffer *payload) {
 	return emitted;
 }
 
-static int installed_packages(struct buffer *payload) {
+static int installed_packages(struct kx_buf *payload) {
 	int code = 0;
 	char *output = pacman_capture("-Q", NULL, NULL, &code);
 	if (output == NULL || code != 0) {
@@ -617,7 +557,7 @@ static int installed_packages(struct buffer *payload) {
 		char name[64];
 		char version[64];
 		if (sscanf(line, "%63s %63s", name, version) == 2) {
-			buffer_addf(payload, "%s\t%s\n", name, version);
+			kx_buf_addf(payload, "%s\t%s\n", name, version);
 			count++;
 		}
 		line = strtok_r(NULL, "\n", &save);
@@ -626,7 +566,7 @@ static int installed_packages(struct buffer *payload) {
 	return count;
 }
 
-static int tail_log(struct buffer *payload) {
+static int tail_log(struct kx_buf *payload) {
 	FILE *file = fopen(log_path, "r");
 	if (file == NULL) {
 		return 0;
@@ -650,23 +590,23 @@ static int tail_log(struct buffer *payload) {
 	int count = lines < 32 ? lines : 32;
 	int first = lines > 32 ? lines - 32 : 0;
 	for (int i = 0; i < count; i++) {
-		buffer_addf(payload, "%s\n",
+		kx_buf_addf(payload, "%s\n",
 			saved[(first + i) % 32]);
 	}
 	return count;
 }
 
-static void status_payload(struct buffer *payload) {
+static void status_payload(struct kx_buf *payload) {
 	status_write();
-	buffer_addf(payload, "state=%s\n", status.state);
-	buffer_addf(payload, "action=%s\n", status.action);
-	buffer_addf(payload, "message=%s\n", status.message);
-	buffer_addf(payload, "updated=%s\n", status.updated);
-	buffer_addf(payload, "packages=%d\n", status.packages);
-	buffer_addf(payload, "upgradable=%d\n", status.upgradable);
-	buffer_addf(payload, "disk=%d\n", status.disk_mb);
-	buffer_addf(payload, "battery=%d\n", status.battery);
-	buffer_addf(payload, "batteryState=%s\n", status.battery_state);
+	kx_buf_addf(payload, "state=%s\n", status.state);
+	kx_buf_addf(payload, "action=%s\n", status.action);
+	kx_buf_addf(payload, "message=%s\n", status.message);
+	kx_buf_addf(payload, "updated=%s\n", status.updated);
+	kx_buf_addf(payload, "packages=%d\n", status.packages);
+	kx_buf_addf(payload, "upgradable=%d\n", status.upgradable);
+	kx_buf_addf(payload, "disk=%d\n", status.disk_mb);
+	kx_buf_addf(payload, "battery=%d\n", status.battery);
+	kx_buf_addf(payload, "batteryState=%s\n", status.battery_state);
 }
 
 static int split_fields(char *request, char *fields[], int capacity) {
@@ -688,7 +628,7 @@ static void dispatch(int fd, char *request) {
 		return;
 	}
 	const char *command = fields[0];
-	struct buffer payload = {0};
+	struct kx_buf payload = {0};
 
 	if (strcmp(command, "STATUS") == 0) {
 		status_payload(&payload);
@@ -781,7 +721,7 @@ static void dispatch(int fd, char *request) {
 			send_error(fd, "无法启动 pacman");
 			goto done;
 		}
-		buffer_addf(&payload, "%s\n", label);
+		kx_buf_addf(&payload, "%s\n", label);
 		send_ok(fd, &payload);
 	} else if (strcmp(command, "SYNC") == 0) {
 		if (current_job.pid > 0) {
@@ -794,13 +734,13 @@ static void dispatch(int fd, char *request) {
 			send_error(fd, "无法启动 pacman");
 			goto done;
 		}
-		buffer_addf(&payload, "正在刷新软件仓库\n");
+		kx_buf_addf(&payload, "正在刷新软件仓库\n");
 		send_ok(fd, &payload);
 	} else {
 		send_error(fd, "未知命令");
 	}
 done:
-	buffer_destroy(&payload);
+	kx_buf_free(&payload);
 }
 
 static void handle_client(int fd) {

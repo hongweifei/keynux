@@ -1,0 +1,15 @@
+kx_ui_sources = files(
+  'ui.c',
+  'ui_surface.c',
+  'ui_theme.c',
+  'ui_kit.c',
+  'ui_apps.c',
+  'ui_bar.c',
+  'ui_overlay.c',
+  'ui_power.c',
+  'ui_settings.c',
+  'ui_appmgr.c',
+  'appmgr_client.c',
+  'ui_services.c',
+  'services_client.c',
+)

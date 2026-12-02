@@ -23,7 +23,7 @@ sh -n data/session/keynux-session data/session/keynux-launch \
       data/boot/device-profile.sh tests/smoke.sh tests/device-profiles.sh \
       tests/boot.sh tests/update-check.sh tests/update-apply.sh \
       tests/package-manager.sh tests/app-profiles.sh tests/swap.sh \
-      tests/packages.sh tests/image-build.sh \
+      tests/packages.sh tests/image-build.sh tests/code-layout.sh \
       image/device-profile.sh image/boot-files.sh
 bash -n image/build-image.sh
 shellcheck data/session/keynux-session data/session/keynux-launch \
@@ -33,7 +33,7 @@ shellcheck data/session/keynux-session data/session/keynux-launch \
            tests/smoke.sh tests/device-profiles.sh tests/boot.sh \
            tests/update-check.sh tests/update-apply.sh \
            tests/package-manager.sh tests/app-profiles.sh tests/swap.sh \
-           tests/packages.sh tests/image-build.sh
+           tests/packages.sh tests/image-build.sh tests/code-layout.sh
 ```
 
 机型描述与更新清单可以独立于合成器验证：
@@ -49,6 +49,7 @@ sh tests/swap.sh               # zram、交换文件、服务依赖与打包声�
 sh tests/packages.sh           # 系统包拆分、元包依赖、构建顺序与更新清单
 sh tests/cli.sh                # 产品入口总览、诊断分支、子命令转发与退出码
 sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本与 FDTDIR
+sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共设施与源码登记
 ```
 
 `tests/app-profiles.sh` 验证 31 项：8 个首批应用都有画像，画像语法正确，`keynux-launch` 按命令名加载画像并拒绝越界名称，版本化命令回退到主画像，Firefox、Chromium、VLC 的关键环境变量已导出，mpv 与 htop 使用系统配置路径。
@@ -62,6 +63,8 @@ sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本�
 `tests/cli.sh` 验证 56 项：版本与 `status --plain` 字段、总览文本、关于信息、诊断的通过与失败分支、缺少公钥时的警告与退出码、空间不足与低电量判定、各子命令转发与选项保留、帮助、未知命令与桌面项。
 
 `tests/image-build.sh` 验证 39 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、平台 console 与卷标写入、启动分区严格校验、`/boot` 挂载配置、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本读取 `PLATFORM`、按平台装配设备树、输出 `keynux-<platform>.img`、不写死分区几何与卷标。
+
+`tests/code-layout.sh` 验证 69 项：源码聚合入口存在、领域目录各自维护 `meson.build`、IPC 传输/解析/状态/分发四个单元齐备且职责标记正确、界面公共设施存在、界面目录不再重复定义配色与标签函数、包服务使用共享缓冲区，以及每个 `.c` 文件都在所属目录的 `meson.build` 中登记。
 
 `tests/boot.sh` 验证 19 项：启动分区严格校验、机型缺少平台时拒绝严格校验、按 `/etc/keynux/platform` 过滤其他平台机型、已安装平台没有机型时拒绝校验、`begin` 备份内核与模块、安装中断后的 `recover`、`commit` 后的扁平 DTB 与别名规范化、`rollback`、缺少规范设备树时拒绝提交，以及核心文件损坏时从回退备份恢复。
 

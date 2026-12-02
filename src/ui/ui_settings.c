@@ -9,13 +9,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define COLOR_BG 0x0a101b
-#define COLOR_PANEL 0x121c2c
-#define COLOR_PANEL_2 0x172338
-#define COLOR_LINE 0x26344a
-#define COLOR_TEXT 0xf2f6fc
-#define COLOR_MUTED 0x91a0b8
-#define COLOR_ACCENT 0x5b9cff
 
 static const char *const row_names[KX_UI_SETTINGS_ROWS] = {
 	"窗口布局",
@@ -28,15 +21,6 @@ static const char *const row_names[KX_UI_SETTINGS_ROWS] = {
 	"应用管理",
 	"网络服务",
 };
-
-static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
-		uint32_t color) {
-	lv_obj_t *item = lv_label_create(parent);
-	lv_label_set_text(item, text);
-	lv_obj_set_style_text_font(item, font, 0);
-	lv_obj_set_style_text_color(item, lv_color_hex(color), 0);
-	return item;
-}
 
 static void format_value(struct kx_ui *ui, int id, char *out, size_t size) {
 	struct kx_config *config = &ui->server->config;
@@ -183,17 +167,17 @@ static void build_row(struct kx_ui *ui, int id) {
 	lv_obj_remove_style_all(row);
 	lv_obj_set_width(row, LV_PCT(100));
 	lv_obj_set_height(row, ui->hd ? 52 : 34);
-	lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), 0);
+	lv_obj_set_style_bg_color(row, lv_color_hex(KX_COLOR_PANEL), 0);
 	lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
 	lv_obj_set_style_border_width(row, 1, 0);
 	lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-	lv_obj_set_style_border_color(row, lv_color_hex(COLOR_LINE), 0);
-	lv_obj_set_style_border_color(row, lv_color_hex(COLOR_ACCENT),
+	lv_obj_set_style_border_color(row, lv_color_hex(KX_COLOR_LINE), 0);
+	lv_obj_set_style_border_color(row, lv_color_hex(KX_COLOR_ACCENT),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_border_width(row, 2, LV_STATE_FOCUSED);
 	lv_obj_set_style_border_side(row, LV_BORDER_SIDE_FULL,
 		LV_STATE_FOCUSED);
-	lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL_2),
+	lv_obj_set_style_bg_color(row, lv_color_hex(KX_COLOR_PANEL_2),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_radius(row, ui->hd ? 10 : 8, 0);
 	lv_obj_set_style_pad_hor(row, ui->hd ? 18 : 12, 0);
@@ -205,8 +189,8 @@ static void build_row(struct kx_ui *ui, int id) {
 	lv_obj_set_user_data(row, (void *)(intptr_t)id);
 	lv_obj_add_event_cb(row, row_clicked, LV_EVENT_CLICKED, ui);
 
-	label(row, row_names[id], ui->font_body, COLOR_TEXT);
-	lv_obj_t *value = label(row, "", ui->font_body, COLOR_ACCENT);
+	kx_ui_label(row, row_names[id], ui->font_body, KX_COLOR_TEXT);
+	lv_obj_t *value = kx_ui_label(row, "", ui->font_body, KX_COLOR_ACCENT);
 	lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
 
 	ui->settings_rows[id] = row;
@@ -220,7 +204,7 @@ void kx_ui_settings_build(struct kx_ui *ui) {
 	ui->settings = lv_obj_create(ui->overlay_root);
 	lv_obj_remove_style_all(ui->settings);
 	lv_obj_set_size(ui->settings, ui->width, ui->content_height);
-	lv_obj_set_style_bg_color(ui->settings, lv_color_hex(COLOR_BG), 0);
+	lv_obj_set_style_bg_color(ui->settings, lv_color_hex(KX_COLOR_BG), 0);
 	lv_obj_set_style_bg_grad_color(ui->settings, lv_color_hex(0x101d33), 0);
 	lv_obj_set_style_bg_grad_dir(ui->settings, LV_GRAD_DIR_VER, 0);
 	lv_obj_set_style_bg_opa(ui->settings, LV_OPA_COVER, 0);
@@ -238,9 +222,9 @@ void kx_ui_settings_build(struct kx_ui *ui) {
 		LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	lv_obj_set_style_border_width(head, 1, 0);
 	lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
-	lv_obj_set_style_border_color(head, lv_color_hex(COLOR_LINE), 0);
-	label(head, "设置", ui->font_title, COLOR_TEXT);
-	label(head, "更改自动保存至用户配置", ui->font_small, COLOR_MUTED);
+	lv_obj_set_style_border_color(head, lv_color_hex(KX_COLOR_LINE), 0);
+	kx_ui_label(head, "设置", ui->font_title, KX_COLOR_TEXT);
+	kx_ui_label(head, "更改自动保存至用户配置", ui->font_small, KX_COLOR_MUTED);
 
 	ui->settings_list = lv_obj_create(ui->settings);
 	lv_obj_remove_style_all(ui->settings_list);
@@ -256,9 +240,9 @@ void kx_ui_settings_build(struct kx_ui *ui) {
 		build_row(ui, id);
 	}
 
-	lv_obj_t *footer = label(ui->settings,
+	lv_obj_t *footer = kx_ui_label(ui->settings,
 		"← / → 调整    A 切换    B 返回启动器",
-		ui->font_small, COLOR_MUTED);
+		ui->font_small, KX_COLOR_MUTED);
 	lv_obj_set_style_pad_top(footer, 2, 0);
 	lv_obj_add_flag(ui->settings, LV_OBJ_FLAG_HIDDEN);
 }

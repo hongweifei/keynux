@@ -3,6 +3,8 @@
 #include "keynux/core.h"
 #include "keynux/ui.h"
 
+#include "ui/ui_kit.h"
+
 #include <stdint.h>
 
 #include <lvgl.h>

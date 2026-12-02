@@ -10,36 +10,20 @@
 #include <time.h>
 #include <unistd.h>
 
-#define COLOR_BAR_BG 0x0d1420
-#define COLOR_BAR_LINE 0x26344a
-#define COLOR_TEXT 0xf2f6fc
-#define COLOR_MUTED 0x91a0b8
-#define COLOR_ACCENT 0x5b9cff
-#define COLOR_OK 0x6ee7b7
-#define COLOR_DANGER 0xff6b6b
-
-static uint64_t hash_bytes(uint64_t hash, const void *data, size_t len) {
-	const unsigned char *bytes = data;
-	for (size_t i = 0; i < len; i++) {
-		hash ^= bytes[i];
-		hash *= 1099511628211ull;
-	}
-	return hash;
-}
 
 static uint64_t bar_signature(struct kx_ui *ui) {
-	uint64_t hash = 1469598103934665603ull;
+	uint64_t hash = KX_UI_HASH_SEED;
 	int count = ui->output->view_count;
 	int active = ui->output->active != NULL
 		? kx_output_view_index(ui->output, ui->output->active) : -1;
-	hash = hash_bytes(hash, &count, sizeof(count));
-	hash = hash_bytes(hash, &active, sizeof(active));
+	hash = kx_ui_hash_bytes(hash, &count, sizeof(count));
+	hash = kx_ui_hash_bytes(hash, &active, sizeof(active));
 	struct kx_view *view;
 	wl_list_for_each(view, &ui->output->views, output_link) {
 		const char *title = kx_view_title(view);
-		hash = hash_bytes(hash, title, strlen(title));
+		hash = kx_ui_hash_bytes(hash, title, strlen(title));
 		const unsigned char separator = 0;
-		hash = hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
 	}
 	return hash;
 }
@@ -49,7 +33,7 @@ static void style_tab(lv_obj_t *tab, bool active, int height) {
 	lv_obj_set_style_radius(tab, 5, 0);
 	lv_obj_set_style_bg_opa(tab, active ? LV_OPA_COVER : LV_OPA_TRANSP,
 		0);
-	lv_obj_set_style_bg_color(tab, lv_color_hex(COLOR_ACCENT), 0);
+	lv_obj_set_style_bg_color(tab, lv_color_hex(KX_COLOR_ACCENT), 0);
 	lv_obj_set_style_border_width(tab, 0, 0);
 	lv_obj_set_style_outline_width(tab, 0, 0);
 	lv_obj_set_style_pad_hor(tab, 7, 0);
@@ -97,11 +81,11 @@ void kx_ui_bar_build(struct kx_ui *ui) {
 	ui->bar_root = lv_obj_create(NULL);
 	lv_obj_remove_style_all(ui->bar_root);
 	lv_obj_set_size(ui->bar_root, ui->width, KX_UI_BAR_HEIGHT);
-	lv_obj_set_style_bg_color(ui->bar_root, lv_color_hex(COLOR_BAR_BG), 0);
+	lv_obj_set_style_bg_color(ui->bar_root, lv_color_hex(KX_COLOR_BAR_BG), 0);
 	lv_obj_set_style_bg_opa(ui->bar_root, LV_OPA_COVER, 0);
 	lv_obj_set_style_border_side(ui->bar_root, LV_BORDER_SIDE_BOTTOM, 0);
 	lv_obj_set_style_border_width(ui->bar_root, 1, 0);
-	lv_obj_set_style_border_color(ui->bar_root, lv_color_hex(COLOR_BAR_LINE),
+	lv_obj_set_style_border_color(ui->bar_root, lv_color_hex(KX_COLOR_LINE),
 		0);
 	lv_obj_set_flex_flow(ui->bar_root, LV_FLEX_FLOW_ROW);
 	lv_obj_set_flex_align(ui->bar_root, LV_FLEX_ALIGN_START,
@@ -112,13 +96,13 @@ void kx_ui_bar_build(struct kx_ui *ui) {
 	lv_obj_t *brand = lv_label_create(ui->bar_root);
 	lv_label_set_text(brand, "KEYNUX");
 	lv_obj_set_style_text_font(brand, ui->font_small, 0);
-	lv_obj_set_style_text_color(brand, lv_color_hex(COLOR_ACCENT), 0);
+	lv_obj_set_style_text_color(brand, lv_color_hex(KX_COLOR_ACCENT), 0);
 	lv_obj_set_style_text_letter_space(brand, 2, 0);
 
 	lv_obj_t *divider = lv_obj_create(ui->bar_root);
 	lv_obj_remove_style_all(divider);
 	lv_obj_set_size(divider, 1, ui->hd ? 14 : 12);
-	lv_obj_set_style_bg_color(divider, lv_color_hex(COLOR_BAR_LINE), 0);
+	lv_obj_set_style_bg_color(divider, lv_color_hex(KX_COLOR_LINE), 0);
 	lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
 
 	ui->tabs = lv_obj_create(ui->bar_root);
@@ -134,23 +118,23 @@ void kx_ui_bar_build(struct kx_ui *ui) {
 	ui->status = lv_label_create(ui->bar_root);
 	lv_label_set_text(ui->status, "");
 	lv_obj_set_style_text_font(ui->status, ui->font_small, 0);
-	lv_obj_set_style_text_color(ui->status, lv_color_hex(COLOR_MUTED), 0);
+	lv_obj_set_style_text_color(ui->status, lv_color_hex(KX_COLOR_MUTED), 0);
 
 	ui->sys = lv_label_create(ui->bar_root);
 	lv_label_set_text(ui->sys, "");
 	lv_obj_set_style_text_font(ui->sys, ui->font_small, 0);
-	lv_obj_set_style_text_color(ui->sys, lv_color_hex(COLOR_ACCENT), 0);
+	lv_obj_set_style_text_color(ui->sys, lv_color_hex(KX_COLOR_ACCENT), 0);
 
 	ui->battery = lv_label_create(ui->bar_root);
 	lv_label_set_text(ui->battery, "");
 	lv_obj_set_style_text_font(ui->battery, ui->font_small, 0);
-	lv_obj_set_style_text_color(ui->battery, lv_color_hex(COLOR_TEXT), 0);
+	lv_obj_set_style_text_color(ui->battery, lv_color_hex(KX_COLOR_TEXT), 0);
 	lv_obj_add_flag(ui->battery, LV_OBJ_FLAG_HIDDEN);
 
 	ui->clock = lv_label_create(ui->bar_root);
 	lv_label_set_text(ui->clock, "--:--");
 	lv_obj_set_style_text_font(ui->clock, ui->font_small, 0);
-	lv_obj_set_style_text_color(ui->clock, lv_color_hex(COLOR_TEXT), 0);
+	lv_obj_set_style_text_color(ui->clock, lv_color_hex(KX_COLOR_TEXT), 0);
 
 }
 
@@ -198,7 +182,7 @@ void kx_ui_bar_update(struct kx_ui *ui) {
 		lv_obj_t *label = lv_label_create(tab);
 		lv_obj_set_style_text_font(label, ui->font_small, 0);
 		lv_obj_set_style_text_color(label, lv_color_hex(is_active
-			? 0x08111e : COLOR_MUTED), 0);
+			? 0x08111e : KX_COLOR_MUTED), 0);
 		char text[128];
 		fit_tab_text(text, sizeof(text), index, kx_view_title(view),
 			tab_width - 16, ui->hd ? KX_UI_FONT_SMALL_HD : KX_UI_FONT_SMALL);
@@ -213,7 +197,7 @@ void kx_ui_bar_update(struct kx_ui *ui) {
 		lv_obj_t *hint = lv_label_create(ui->tabs);
 		lv_label_set_text(hint, "桌面");
 		lv_obj_set_style_text_font(hint, ui->font_small, 0);
-		lv_obj_set_style_text_color(hint, lv_color_hex(COLOR_MUTED), 0);
+		lv_obj_set_style_text_color(hint, lv_color_hex(KX_COLOR_MUTED), 0);
 	}
 
 	kx_ui_bar_system(ui);
@@ -293,13 +277,13 @@ static void update_battery(struct kx_ui *ui) {
 		snprintf(ui->battery_text, sizeof(ui->battery_text), "%s", text);
 		lv_label_set_text(ui->battery, text);
 	}
-	uint32_t color = COLOR_TEXT;
+	uint32_t color = KX_COLOR_TEXT;
 	if (power.battery_state == KX_POWER_BATTERY_CHARGING ||
 			(power.battery_state == KX_POWER_BATTERY_FULL &&
 				power.ac_online)) {
-		color = COLOR_OK;
+		color = KX_COLOR_OK;
 	} else if (power.capacity >= 0 && power.capacity <= 10) {
-		color = COLOR_DANGER;
+		color = KX_COLOR_DANGER;
 	}
 	lv_obj_set_style_text_color(ui->battery, lv_color_hex(color), 0);
 	lv_obj_remove_flag(ui->battery, LV_OBJ_FLAG_HIDDEN);

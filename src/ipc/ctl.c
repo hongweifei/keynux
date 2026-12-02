@@ -1,7 +1,8 @@
 /* keynuxctl：向运行中的合成器发送一条控制指令 */
+#include "util/buf.h"
+
 #include <ctype.h>
 #include <errno.h>
-#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,135 +12,22 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-struct buffer {
-	char *data;
-	size_t length;
-	size_t capacity;
-};
-
-static void buffer_finish(struct buffer *buffer) {
-	free(buffer->data);
-	buffer->data = NULL;
-	buffer->length = 0;
-	buffer->capacity = 0;
-}
-
-static bool buffer_reserve(struct buffer *buffer, size_t extra) {
-	if (extra > SIZE_MAX - buffer->length - 1) {
-		return false;
-	}
-	size_t needed = buffer->length + extra + 1;
-	if (needed <= buffer->capacity) {
-		return true;
-	}
-	size_t capacity = buffer->capacity == 0 ? 256 : buffer->capacity;
-	while (capacity < needed) {
-		if (capacity > SIZE_MAX / 2) {
-			capacity = needed;
-			break;
-		}
-		capacity *= 2;
-	}
-	char *data = realloc(buffer->data, capacity);
-	if (data == NULL) {
-		return false;
-	}
-	buffer->data = data;
-	buffer->capacity = capacity;
-	return true;
-}
-
-static bool buffer_append_raw(struct buffer *buffer, const char *text,
-		size_t length) {
-	if (!buffer_reserve(buffer, length)) {
-		return false;
-	}
-	memcpy(buffer->data + buffer->length, text, length);
-	buffer->length += length;
-	buffer->data[buffer->length] = '\0';
-	return true;
-}
-
-static bool buffer_append(struct buffer *buffer, const char *text) {
-	return buffer_append_raw(buffer, text, strlen(text));
-}
-
-static bool buffer_append_char(struct buffer *buffer, char value) {
-	return buffer_append_raw(buffer, &value, 1);
-}
-
-static bool buffer_appendf(struct buffer *buffer, const char *format, ...) {
-	va_list args;
-	va_list copy;
-	va_start(args, format);
-	va_copy(copy, args);
-	int needed = vsnprintf(NULL, 0, format, args);
-	va_end(args);
-	if (needed < 0) {
-		va_end(copy);
-		return false;
-	}
-	if (!buffer_reserve(buffer, (size_t)needed)) {
-		va_end(copy);
-		return false;
-	}
-	vsnprintf(buffer->data + buffer->length,
-		buffer->capacity - buffer->length, format, copy);
-	va_end(copy);
-	buffer->length += (size_t)needed;
-	return true;
-}
-
-static bool buffer_append_json_string(struct buffer *buffer, const char *text) {
-	if (!buffer_append_char(buffer, '"')) {
-		return false;
-	}
-	for (const unsigned char *cursor = (const unsigned char *)text;
-			*cursor != '\0'; cursor++) {
-		const char *escape = NULL;
-		char unicode[7];
-		switch (*cursor) {
-		case '"': escape = "\\\""; break;
-		case '\\': escape = "\\\\"; break;
-		case '\b': escape = "\\b"; break;
-		case '\f': escape = "\\f"; break;
-		case '\n': escape = "\\n"; break;
-		case '\r': escape = "\\r"; break;
-		case '\t': escape = "\\t"; break;
-		default:
-			if (*cursor < 0x20) {
-				snprintf(unicode, sizeof(unicode), "\\u%04x", *cursor);
-				escape = unicode;
-			}
-			break;
-		}
-		if (escape != NULL) {
-			if (!buffer_append(buffer, escape)) {
-				return false;
-			}
-		} else if (!buffer_append_char(buffer, (char)*cursor)) {
-			return false;
-		}
-	}
-	return buffer_append_char(buffer, '"');
-}
-
 static char *join_arguments(int argc, char **argv, int first) {
-	struct buffer buffer = {0};
+	struct kx_buf buf = {0};
 	for (int i = first; i < argc; i++) {
-		if (i > first && !buffer_append_char(&buffer, ' ')) {
-			buffer_finish(&buffer);
+		if (i > first && !kx_buf_add_char(&buf, ' ')) {
+			kx_buf_free(&buf);
 			return NULL;
 		}
-		if (!buffer_append(&buffer, argv[i])) {
-			buffer_finish(&buffer);
+		if (!kx_buf_add(&buf, argv[i])) {
+			kx_buf_free(&buf);
 			return NULL;
 		}
 	}
-	if (buffer.data == NULL) {
+	if (buf.length == 0) {
 		return strdup("");
 	}
-	return buffer.data;
+	return kx_buf_take(&buf);
 }
 
 static const char *skip_index(const char *payload) {
@@ -152,15 +40,15 @@ static const char *skip_index(const char *payload) {
 	return payload;
 }
 
-static bool build_request(struct buffer *request, int argc, char **argv) {
+static bool build_request(struct kx_buf *request, int argc, char **argv) {
 	const char *command = argv[1];
 	char *payload = join_arguments(argc, argv, 2);
 	if (payload == NULL) {
 		return false;
 	}
 
-	bool ok = buffer_append(request, "{\"cmd\":") &&
-		buffer_append_json_string(request, command);
+	bool ok = kx_buf_add(request, "{\"cmd\":") &&
+		kx_buf_add_json_string(request, command);
 	if (!ok) {
 		free(payload);
 		return false;
@@ -168,7 +56,7 @@ static bool build_request(struct buffer *request, int argc, char **argv) {
 
 	if (strcmp(command, "tab.activate") == 0 ||
 			strcmp(command, "output.focus") == 0) {
-		ok = buffer_appendf(request, ",\"index\":%d", atoi(payload));
+		ok = kx_buf_addf(request, ",\"index\":%d", atoi(payload));
 	} else if (strcmp(command, "screenshot.output") == 0) {
 		const char *path = skip_index(payload);
 		if (*path == '\0') {
@@ -176,33 +64,33 @@ static bool build_request(struct buffer *request, int argc, char **argv) {
 			free(payload);
 			return false;
 		}
-		ok = buffer_appendf(request, ",\"index\":%d,\"path\":",
+		ok = kx_buf_addf(request, ",\"index\":%d,\"path\":",
 				atoi(payload)) &&
-			buffer_append_json_string(request, path);
+			kx_buf_add_json_string(request, path);
 	} else if (strcmp(command, "ui.key") == 0) {
-		ok = buffer_append(request, ",\"key\":") &&
-			buffer_append_json_string(request, payload);
+		ok = kx_buf_add(request, ",\"key\":") &&
+			kx_buf_add_json_string(request, payload);
 	} else if (strcmp(command, "screenshot") == 0) {
-		ok = buffer_append(request, ",\"path\":") &&
-			buffer_append_json_string(request, payload);
+		ok = kx_buf_add(request, ",\"path\":") &&
+			kx_buf_add_json_string(request, payload);
 	} else if (strcmp(command, "apps.install") == 0 ||
 			strcmp(command, "apps.remove") == 0) {
-		ok = buffer_append(request, ",\"package\":") &&
-			buffer_append_json_string(request, payload);
+		ok = kx_buf_add(request, ",\"package\":") &&
+			kx_buf_add_json_string(request, payload);
 	} else if (strcmp(command, "services.start") == 0 ||
 			strcmp(command, "services.stop") == 0 ||
 			strcmp(command, "services.enable") == 0 ||
 			strcmp(command, "services.disable") == 0) {
-		ok = buffer_append(request, ",\"id\":") &&
-			buffer_append_json_string(request, payload);
+		ok = kx_buf_add(request, ",\"id\":") &&
+			kx_buf_add_json_string(request, payload);
 	} else if (payload[0] != '\0') {
-		ok = buffer_append(request, ",\"exec\":") &&
-			buffer_append_json_string(request, payload) &&
-			buffer_append(request, ",\"mode\":") &&
-			buffer_append_json_string(request, payload);
+		ok = kx_buf_add(request, ",\"exec\":") &&
+			kx_buf_add_json_string(request, payload) &&
+			kx_buf_add(request, ",\"mode\":") &&
+			kx_buf_add_json_string(request, payload);
 	}
 	free(payload);
-	return ok && buffer_append(request, "}\n");
+	return ok && kx_buf_add(request, "}\n");
 }
 
 static bool write_all(int fd, const char *data, size_t length) {
@@ -264,16 +152,16 @@ int main(int argc, char **argv) {
 		return 1;
 	}
 
-	struct buffer request = {0};
+	struct kx_buf request = {0};
 	if (!build_request(&request, argc, argv)) {
-		buffer_finish(&request);
+		kx_buf_free(&request);
 		return 1;
 	}
 
 	int fd = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (fd < 0) {
 		perror("socket");
-		buffer_finish(&request);
+		kx_buf_free(&request);
 		return 1;
 	}
 
@@ -282,7 +170,7 @@ int main(int argc, char **argv) {
 	if (strlen(path) >= sizeof(address.sun_path)) {
 		fprintf(stderr, "套接字路径过长：%s\n", path);
 		close(fd);
-		buffer_finish(&request);
+		kx_buf_free(&request);
 		return 1;
 	}
 	memcpy(address.sun_path, path, strlen(path) + 1);
@@ -290,17 +178,17 @@ int main(int argc, char **argv) {
 	if (connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0) {
 		fprintf(stderr, "无法连接 %s: %s\n", path, strerror(errno));
 		close(fd);
-		buffer_finish(&request);
+		kx_buf_free(&request);
 		return 1;
 	}
 
 	if (!write_all(fd, request.data, request.length)) {
 		perror("write");
 		close(fd);
-		buffer_finish(&request);
+		kx_buf_free(&request);
 		return 1;
 	}
-	buffer_finish(&request);
+	kx_buf_free(&request);
 	shutdown(fd, SHUT_WR);
 
 	char buffer[4096];

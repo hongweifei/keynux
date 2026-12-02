@@ -8,15 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define COLOR_BG 0x0a101b
-#define COLOR_PANEL 0x121c2c
-#define COLOR_PANEL_2 0x172338
-#define COLOR_LINE 0x26344a
-#define COLOR_TEXT 0xf2f6fc
-#define COLOR_MUTED 0x91a0b8
-#define COLOR_ACCENT 0x5b9cff
-#define COLOR_OK 0x6ee7b7
-#define COLOR_WARN 0xffb86b
 
 struct kx_service_mgr {
 	struct kx_ui *ui;
@@ -42,15 +33,6 @@ struct kx_service_mgr {
 	char pending_id[KX_SERVICE_ID_MAX];
 	char message[160];
 };
-
-static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
-		uint32_t color) {
-	lv_obj_t *item = lv_label_create(parent);
-	lv_label_set_text(item, text);
-	lv_obj_set_style_text_font(item, font, 0);
-	lv_obj_set_style_text_color(item, lv_color_hex(color), 0);
-	return item;
-}
 
 static bool read_services(struct kx_service_mgr *mgr) {
 	return kx_service_list_load(&mgr->services);
@@ -115,17 +97,17 @@ static void build_row(struct kx_service_mgr *mgr, int slot) {
 	lv_obj_remove_style_all(row);
 	lv_obj_set_width(row, LV_PCT(100));
 	lv_obj_set_height(row, ui->hd ? 76 : 56);
-	lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), 0);
+	lv_obj_set_style_bg_color(row, lv_color_hex(KX_COLOR_PANEL), 0);
 	lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
 	lv_obj_set_style_border_width(row, 1, 0);
 	lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-	lv_obj_set_style_border_color(row, lv_color_hex(COLOR_LINE), 0);
-	lv_obj_set_style_border_color(row, lv_color_hex(COLOR_ACCENT),
+	lv_obj_set_style_border_color(row, lv_color_hex(KX_COLOR_LINE), 0);
+	lv_obj_set_style_border_color(row, lv_color_hex(KX_COLOR_ACCENT),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_border_width(row, 2, LV_STATE_FOCUSED);
 	lv_obj_set_style_border_side(row, LV_BORDER_SIDE_FULL,
 		LV_STATE_FOCUSED);
-	lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL_2),
+	lv_obj_set_style_bg_color(row, lv_color_hex(KX_COLOR_PANEL_2),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_radius(row, ui->hd ? 10 : 8, 0);
 	lv_obj_set_style_pad_hor(row, ui->hd ? 16 : 10, 0);
@@ -145,14 +127,14 @@ static void build_row(struct kx_service_mgr *mgr, int slot) {
 	lv_obj_set_flex_align(names, LV_FLEX_ALIGN_CENTER,
 		LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 	lv_obj_remove_flag(names, LV_OBJ_FLAG_SCROLLABLE);
-	mgr->names[slot] = label(names, "", ui->font_body, COLOR_TEXT);
+	mgr->names[slot] = kx_ui_label(names, "", ui->font_body, KX_COLOR_TEXT);
 	lv_label_set_long_mode(mgr->names[slot], LV_LABEL_LONG_DOT);
 	lv_obj_set_width(mgr->names[slot], LV_PCT(100));
-	mgr->subs[slot] = label(names, "", ui->font_small, COLOR_MUTED);
+	mgr->subs[slot] = kx_ui_label(names, "", ui->font_small, KX_COLOR_MUTED);
 	lv_label_set_long_mode(mgr->subs[slot], LV_LABEL_LONG_DOT);
 	lv_obj_set_width(mgr->subs[slot], LV_PCT(100));
 
-	mgr->actions[slot] = label(row, "", ui->font_small, COLOR_MUTED);
+	mgr->actions[slot] = kx_ui_label(row, "", ui->font_small, KX_COLOR_MUTED);
 	lv_obj_set_style_text_align(mgr->actions[slot], LV_TEXT_ALIGN_RIGHT, 0);
 	lv_obj_set_width(mgr->actions[slot], LV_PCT(30));
 
@@ -176,7 +158,7 @@ void kx_ui_services_build(struct kx_ui *ui) {
 	mgr->root = lv_obj_create(ui->overlay_root);
 	lv_obj_remove_style_all(mgr->root);
 	lv_obj_set_size(mgr->root, ui->width, ui->content_height);
-	lv_obj_set_style_bg_color(mgr->root, lv_color_hex(COLOR_BG), 0);
+	lv_obj_set_style_bg_color(mgr->root, lv_color_hex(KX_COLOR_BG), 0);
 	lv_obj_set_style_bg_grad_color(mgr->root, lv_color_hex(0x101d33), 0);
 	lv_obj_set_style_bg_grad_dir(mgr->root, LV_GRAD_DIR_VER, 0);
 	lv_obj_set_style_bg_opa(mgr->root, LV_OPA_COVER, 0);
@@ -194,11 +176,11 @@ void kx_ui_services_build(struct kx_ui *ui) {
 		LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	lv_obj_set_style_border_width(head, 1, 0);
 	lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
-	lv_obj_set_style_border_color(head, lv_color_hex(COLOR_LINE), 0);
-	mgr->title = label(head, "网络服务", ui->font_title, COLOR_TEXT);
-	mgr->hint = label(head, "", ui->font_small, COLOR_MUTED);
+	lv_obj_set_style_border_color(head, lv_color_hex(KX_COLOR_LINE), 0);
+	mgr->title = kx_ui_label(head, "网络服务", ui->font_title, KX_COLOR_TEXT);
+	mgr->hint = kx_ui_label(head, "", ui->font_small, KX_COLOR_MUTED);
 
-	mgr->status = label(mgr->root, "", ui->font_small, COLOR_MUTED);
+	mgr->status = kx_ui_label(mgr->root, "", ui->font_small, KX_COLOR_MUTED);
 	lv_label_set_long_mode(mgr->status, LV_LABEL_LONG_DOT);
 	lv_obj_set_width(mgr->status, LV_PCT(100));
 
@@ -216,9 +198,9 @@ void kx_ui_services_build(struct kx_ui *ui) {
 		build_row(mgr, slot);
 	}
 
-	mgr->footer = label(mgr->root,
+	mgr->footer = kx_ui_label(mgr->root,
 		"A 启动/停止  Y 开机自启  X 刷新  B 返回", ui->font_small,
-		COLOR_MUTED);
+		KX_COLOR_MUTED);
 	lv_obj_set_style_pad_top(mgr->footer, 2, 0);
 
 	lv_obj_add_flag(mgr->root, LV_OBJ_FLAG_HIDDEN);
@@ -298,13 +280,13 @@ void kx_ui_services_update(struct kx_ui *ui) {
 		if (!entry->installed) {
 			lv_label_set_text(mgr->actions[slot], "未安装");
 			lv_obj_set_style_text_color(mgr->actions[slot],
-				lv_color_hex(COLOR_WARN), 0);
+				lv_color_hex(KX_COLOR_WARN), 0);
 		} else {
 			lv_label_set_text_fmt(mgr->actions[slot], "%s · %s",
 				entry->active ? "运行" : "停止",
 				entry->enabled ? "自启" : "手动");
 			lv_obj_set_style_text_color(mgr->actions[slot],
-				lv_color_hex(entry->active ? COLOR_OK : COLOR_MUTED), 0);
+				lv_color_hex(entry->active ? KX_COLOR_OK : KX_COLOR_MUTED), 0);
 		}
 	}
 	if (page_count > 0 && mgr->group != NULL) {
@@ -316,7 +298,7 @@ void kx_ui_services_update(struct kx_ui *ui) {
 	if (mgr->services.error[0] != '\0') {
 		lv_label_set_text(mgr->status, mgr->services.error);
 		lv_obj_set_style_text_color(mgr->status,
-			lv_color_hex(COLOR_WARN), 0);
+			lv_color_hex(KX_COLOR_WARN), 0);
 	} else {
 		const struct kx_service_entry *entry = focused_entry(mgr);
 		if (entry != NULL) {
@@ -332,7 +314,7 @@ void kx_ui_services_update(struct kx_ui *ui) {
 			lv_label_set_text(mgr->status, mgr->message);
 		}
 		lv_obj_set_style_text_color(mgr->status,
-			lv_color_hex(COLOR_MUTED), 0);
+			lv_color_hex(KX_COLOR_MUTED), 0);
 	}
 	lv_label_set_text_fmt(mgr->footer,
 		"A 启动/停止  Y 开机自启  X 刷新  B 返回%s",

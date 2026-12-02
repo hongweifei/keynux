@@ -7,14 +7,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define COLOR_BG 0x0a101b
-#define COLOR_PANEL 0x121c2c
-#define COLOR_PANEL_2 0x172338
-#define COLOR_LINE 0x26344a
-#define COLOR_TEXT 0xf2f6fc
-#define COLOR_MUTED 0x91a0b8
-#define COLOR_ACCENT 0x5b9cff
-#define COLOR_DANGER 0xff6b6b
 
 static const char *const row_names[KX_UI_POWER_ROWS] = {
 	"休眠",
@@ -27,15 +19,6 @@ static const char *const row_hints[KX_UI_POWER_ROWS] = {
 	"结束所有应用并重启系统",
 	"结束所有应用并关闭系统",
 };
-
-static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
-		uint32_t color) {
-	lv_obj_t *item = lv_label_create(parent);
-	lv_label_set_text(item, text);
-	lv_obj_set_style_text_font(item, font, 0);
-	lv_obj_set_style_text_color(item, lv_color_hex(color), 0);
-	return item;
-}
 
 static const char *battery_state_text(enum kx_power_battery_state state) {
 	switch (state) {
@@ -110,17 +93,17 @@ static void build_row(struct kx_ui *ui, int id) {
 	lv_obj_remove_style_all(row);
 	lv_obj_set_width(row, LV_PCT(100));
 	lv_obj_set_height(row, ui->hd ? 64 : 46);
-	lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), 0);
+	lv_obj_set_style_bg_color(row, lv_color_hex(KX_COLOR_PANEL), 0);
 	lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
 	lv_obj_set_style_border_width(row, 1, 0);
 	lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-	lv_obj_set_style_border_color(row, lv_color_hex(COLOR_LINE), 0);
-	lv_obj_set_style_border_color(row, lv_color_hex(COLOR_ACCENT),
+	lv_obj_set_style_border_color(row, lv_color_hex(KX_COLOR_LINE), 0);
+	lv_obj_set_style_border_color(row, lv_color_hex(KX_COLOR_ACCENT),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_border_width(row, 2, LV_STATE_FOCUSED);
 	lv_obj_set_style_border_side(row, LV_BORDER_SIDE_FULL,
 		LV_STATE_FOCUSED);
-	lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL_2),
+	lv_obj_set_style_bg_color(row, lv_color_hex(KX_COLOR_PANEL_2),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_radius(row, ui->hd ? 10 : 8, 0);
 	lv_obj_set_style_pad_hor(row, ui->hd ? 18 : 12, 0);
@@ -140,11 +123,11 @@ static void build_row(struct kx_ui *ui, int id) {
 	lv_obj_set_flex_align(text, LV_FLEX_ALIGN_CENTER,
 		LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER);
 	lv_obj_remove_flag(text, LV_OBJ_FLAG_SCROLLABLE);
-	label(text, row_names[id], ui->font_body, COLOR_TEXT);
-	label(text, row_hints[id], ui->font_small, COLOR_MUTED);
+	kx_ui_label(text, row_names[id], ui->font_body, KX_COLOR_TEXT);
+	kx_ui_label(text, row_hints[id], ui->font_small, KX_COLOR_MUTED);
 
-	lv_obj_t *value = label(row, "", ui->font_small,
-		id == 0 ? COLOR_ACCENT : COLOR_MUTED);
+	lv_obj_t *value = kx_ui_label(row, "", ui->font_small,
+		id == 0 ? KX_COLOR_ACCENT : KX_COLOR_MUTED);
 	lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
 
 	ui->power_rows[id] = row;
@@ -158,7 +141,7 @@ void kx_ui_power_build(struct kx_ui *ui) {
 	ui->power = lv_obj_create(ui->overlay_root);
 	lv_obj_remove_style_all(ui->power);
 	lv_obj_set_size(ui->power, ui->width, ui->content_height);
-	lv_obj_set_style_bg_color(ui->power, lv_color_hex(COLOR_BG), 0);
+	lv_obj_set_style_bg_color(ui->power, lv_color_hex(KX_COLOR_BG), 0);
 	lv_obj_set_style_bg_grad_color(ui->power, lv_color_hex(0x101d33), 0);
 	lv_obj_set_style_bg_grad_dir(ui->power, LV_GRAD_DIR_VER, 0);
 	lv_obj_set_style_bg_opa(ui->power, LV_OPA_COVER, 0);
@@ -176,9 +159,9 @@ void kx_ui_power_build(struct kx_ui *ui) {
 		LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	lv_obj_set_style_border_width(head, 1, 0);
 	lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
-	lv_obj_set_style_border_color(head, lv_color_hex(COLOR_LINE), 0);
-	label(head, "电源", ui->font_title, COLOR_TEXT);
-	ui->power_detail = label(head, "", ui->font_small, COLOR_MUTED);
+	lv_obj_set_style_border_color(head, lv_color_hex(KX_COLOR_LINE), 0);
+	kx_ui_label(head, "电源", ui->font_title, KX_COLOR_TEXT);
+	ui->power_detail = kx_ui_label(head, "", ui->font_small, KX_COLOR_MUTED);
 	lv_obj_set_style_text_align(ui->power_detail, LV_TEXT_ALIGN_RIGHT, 0);
 
 	ui->power_list = lv_obj_create(ui->power);
@@ -195,8 +178,8 @@ void kx_ui_power_build(struct kx_ui *ui) {
 		build_row(ui, id);
 	}
 
-	lv_obj_t *footer = label(ui->power,
-		"↑ / ↓ 选择    A 确认    B 返回", ui->font_small, COLOR_MUTED);
+	lv_obj_t *footer = kx_ui_label(ui->power,
+		"↑ / ↓ 选择    A 确认    B 返回", ui->font_small, KX_COLOR_MUTED);
 	lv_obj_set_style_pad_top(footer, 2, 0);
 	lv_obj_add_flag(ui->power, LV_OBJ_FLAG_HIDDEN);
 }
@@ -222,11 +205,11 @@ void kx_ui_power_update(struct kx_ui *ui) {
 		}
 		lv_label_set_text(ui->power_values[id], value);
 		lv_obj_set_style_text_color(ui->power_values[id],
-			lv_color_hex(ui->power_confirm == id ? COLOR_DANGER
-				: (id == 0 ? COLOR_ACCENT : COLOR_MUTED)), 0);
+			lv_color_hex(ui->power_confirm == id ? KX_COLOR_DANGER
+				: (id == 0 ? KX_COLOR_ACCENT : KX_COLOR_MUTED)), 0);
 		lv_obj_set_style_border_color(ui->power_rows[id],
-			lv_color_hex(ui->power_confirm == id ? COLOR_DANGER
-				: COLOR_LINE), 0);
+			lv_color_hex(ui->power_confirm == id ? KX_COLOR_DANGER
+				: KX_COLOR_LINE), 0);
 	}
 	if (ui->power_group != NULL) {
 		lv_group_focus_obj(ui->power_rows[ui->power_focus]);

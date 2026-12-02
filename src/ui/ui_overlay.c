@@ -9,102 +9,56 @@
 #include <string.h>
 #include <time.h>
 
-#define COLOR_BG 0x0a101b
-#define COLOR_PANEL 0x121c2c
-#define COLOR_PANEL_2 0x172338
-#define COLOR_LINE 0x26344a
-#define COLOR_TEXT 0xf2f6fc
-#define COLOR_MUTED 0x91a0b8
-#define COLOR_ACCENT 0x5b9cff
-#define COLOR_GAME 0x6ee7b7
-
-static uint64_t hash_bytes(uint64_t hash, const void *data, size_t len) {
-	const unsigned char *bytes = data;
-	for (size_t i = 0; i < len; i++) {
-		hash ^= bytes[i];
-		hash *= 1099511628211ull;
-	}
-	return hash;
-}
-
-static void first_glyph(const char *text, char out[8]) {
-	memset(out, 0, 8);
-	if (text == NULL || text[0] == '\0') {
-		return;
-	}
-	unsigned char c = (unsigned char)text[0];
-	size_t len = 1;
-	if ((c & 0xe0) == 0xc0) len = 2;
-	else if ((c & 0xf0) == 0xe0) len = 3;
-	else if ((c & 0xf8) == 0xf0) len = 4;
-	memcpy(out, text, len);
-}
 
 static uint64_t launcher_signature(struct kx_ui *ui,
 		struct kx_app_list *list, int first) {
-	uint64_t hash = 1469598103934665603ull;
-	hash = hash_bytes(hash, &ui->page, sizeof(ui->page));
-	hash = hash_bytes(hash, &list->count, sizeof(list->count));
+	uint64_t hash = KX_UI_HASH_SEED;
+	hash = kx_ui_hash_bytes(hash, &ui->page, sizeof(ui->page));
+	hash = kx_ui_hash_bytes(hash, &list->count, sizeof(list->count));
 	for (int slot = 0; slot < KX_UI_PAGE_SIZE; slot++) {
 		int index = first + slot;
 		if (index >= list->count) break;
 		struct kx_app *app = &list->apps[index];
 		const unsigned char separator = 0;
-		hash = hash_bytes(hash, app->name, strlen(app->name));
-		hash = hash_bytes(hash, &separator, 1);
-		hash = hash_bytes(hash, app->comment, strlen(app->comment));
-		hash = hash_bytes(hash, &separator, 1);
-		hash = hash_bytes(hash, app->exec, strlen(app->exec));
-		hash = hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, app->name, strlen(app->name));
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, app->comment, strlen(app->comment));
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, app->exec, strlen(app->exec));
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
 	}
 	return hash;
 }
 
 static uint64_t games_signature(struct kx_ui *ui,
 		struct kx_game_list *list, int first) {
-	uint64_t hash = 1469598103934665603ull;
-	hash = hash_bytes(hash, &ui->page, sizeof(ui->page));
-	hash = hash_bytes(hash, &list->count, sizeof(list->count));
+	uint64_t hash = KX_UI_HASH_SEED;
+	hash = kx_ui_hash_bytes(hash, &ui->page, sizeof(ui->page));
+	hash = kx_ui_hash_bytes(hash, &list->count, sizeof(list->count));
 	for (int slot = 0; slot < KX_UI_PAGE_SIZE; slot++) {
 		int index = first + slot;
 		if (index >= list->count) break;
 		struct kx_game *game = &list->games[index];
 		const unsigned char separator = 0;
-		hash = hash_bytes(hash, game->title, strlen(game->title));
-		hash = hash_bytes(hash, &separator, 1);
-		hash = hash_bytes(hash, game->system, strlen(game->system));
-		hash = hash_bytes(hash, &separator, 1);
-		hash = hash_bytes(hash, game->core, strlen(game->core));
-		hash = hash_bytes(hash, &separator, 1);
-		hash = hash_bytes(hash, game->path, strlen(game->path));
-		hash = hash_bytes(hash, &separator, 1);
-		hash = hash_bytes(hash, &game->core_available,
+		hash = kx_ui_hash_bytes(hash, game->title, strlen(game->title));
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, game->system, strlen(game->system));
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, game->core, strlen(game->core));
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, game->path, strlen(game->path));
+		hash = kx_ui_hash_bytes(hash, &separator, 1);
+		hash = kx_ui_hash_bytes(hash, &game->core_available,
 			sizeof(game->core_available));
 	}
 	return hash;
-}
-
-static void load_screen(lv_display_t *display, lv_obj_t *screen) {
-	lv_display_t *previous = lv_display_get_default();
-	lv_display_set_default(display);
-	lv_screen_load(screen);
-	lv_display_set_default(previous);
-}
-
-static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
-		uint32_t color) {
-	lv_obj_t *item = lv_label_create(parent);
-	lv_label_set_text(item, text);
-	lv_obj_set_style_text_font(item, font, 0);
-	lv_obj_set_style_text_color(item, lv_color_hex(color), 0);
-	return item;
 }
 
 static void build_home(struct kx_ui *ui) {
 	ui->home = lv_obj_create(ui->overlay_root);
 	lv_obj_remove_style_all(ui->home);
 	lv_obj_set_size(ui->home, ui->width, ui->content_height);
-	lv_obj_set_style_bg_color(ui->home, lv_color_hex(COLOR_BG), 0);
+	lv_obj_set_style_bg_color(ui->home, lv_color_hex(KX_COLOR_BG), 0);
 	lv_obj_set_style_bg_grad_color(ui->home, lv_color_hex(0x101d33), 0);
 	lv_obj_set_style_bg_grad_dir(ui->home, LV_GRAD_DIR_VER, 0);
 	lv_obj_set_style_bg_opa(ui->home, LV_OPA_COVER, 0);
@@ -114,42 +68,42 @@ static void build_home(struct kx_ui *ui) {
 	lv_obj_set_style_pad_all(ui->home, ui->hd ? 28 : 18, 0);
 	lv_obj_set_style_pad_row(ui->home, ui->hd ? 12 : 8, 0);
 
-	lv_obj_t *mark = label(ui->home, "KEYNUX", ui->font_small, COLOR_ACCENT);
+	lv_obj_t *mark = kx_ui_label(ui->home, "KEYNUX", ui->font_small, KX_COLOR_ACCENT);
 	lv_obj_set_style_text_letter_space(mark, 2, 0);
 
 	lv_obj_t *accent = lv_obj_create(ui->home);
 	lv_obj_remove_style_all(accent);
 	lv_obj_set_size(accent, ui->hd ? 40 : 28, 2);
-	lv_obj_set_style_bg_color(accent, lv_color_hex(COLOR_ACCENT), 0);
+	lv_obj_set_style_bg_color(accent, lv_color_hex(KX_COLOR_ACCENT), 0);
 	lv_obj_set_style_bg_opa(accent, LV_OPA_COVER, 0);
 	lv_obj_set_style_radius(accent, 1, 0);
 	lv_obj_set_style_margin_top(accent, 2, 0);
 	lv_obj_set_style_margin_bottom(accent, 2, 0);
 
-	lv_obj_t *title = label(ui->home, "Keynux", ui->font_hero, COLOR_TEXT);
+	lv_obj_t *title = kx_ui_label(ui->home, "Keynux", ui->font_hero, KX_COLOR_TEXT);
 	lv_obj_set_style_text_letter_space(title, -1, 0);
 
-	label(ui->home, "掌上 Linux 工作台", ui->font_body, COLOR_MUTED);
+	kx_ui_label(ui->home, "掌上 Linux 工作台", ui->font_body, KX_COLOR_MUTED);
 
 	lv_obj_t *card = lv_obj_create(ui->home);
 	lv_obj_remove_style_all(card);
 	lv_obj_set_width(card, LV_PCT(ui->hd ? 62 : 76));
 	lv_obj_set_height(card, ui->hd ? 96 : 66);
-	lv_obj_set_style_bg_color(card, lv_color_hex(COLOR_PANEL), 0);
+	lv_obj_set_style_bg_color(card, lv_color_hex(KX_COLOR_PANEL), 0);
 	lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
 	lv_obj_set_style_radius(card, ui->hd ? 14 : 10, 0);
 	lv_obj_set_style_border_width(card, 1, 0);
-	lv_obj_set_style_border_color(card, lv_color_hex(COLOR_LINE), 0);
+	lv_obj_set_style_border_color(card, lv_color_hex(KX_COLOR_LINE), 0);
 	lv_obj_set_style_pad_all(card, ui->hd ? 16 : 12, 0);
 	lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
 	lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER,
 		LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-	label(card, "按 L1 + Y 打开启动器", ui->font_body, COLOR_TEXT);
-	label(card, "X 打开游戏库 · L1 + X 切换缩放", ui->font_small,
-		COLOR_MUTED);
+	kx_ui_label(card, "按 L1 + Y 打开启动器", ui->font_body, KX_COLOR_TEXT);
+	kx_ui_label(card, "X 打开游戏库 · L1 + X 切换缩放", ui->font_small,
+		KX_COLOR_MUTED);
 
-	lv_obj_t *footer = label(ui->home, "", ui->font_small, COLOR_MUTED);
+	lv_obj_t *footer = kx_ui_label(ui->home, "", ui->font_small, KX_COLOR_MUTED);
 	lv_label_set_text_fmt(footer, "%d × %d  ·  单窗口工作区", ui->width,
 		ui->height);
 }
@@ -168,15 +122,15 @@ static void build_card(struct kx_ui *ui, int slot, const char *title,
 		const char *subtitle, bool game, int card_width, int card_height) {
 	lv_obj_t *card = lv_obj_create(ui->launcher_grid);
 	lv_obj_set_size(card, card_width, card_height);
-	lv_obj_set_style_bg_color(card, lv_color_hex(COLOR_PANEL), 0);
+	lv_obj_set_style_bg_color(card, lv_color_hex(KX_COLOR_PANEL), 0);
 	lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
 	lv_obj_set_style_radius(card, ui->hd ? 14 : 10, 0);
 	lv_obj_set_style_border_width(card, 1, 0);
-	lv_obj_set_style_border_color(card, lv_color_hex(COLOR_LINE), 0);
-	lv_obj_set_style_border_color(card, lv_color_hex(COLOR_ACCENT),
+	lv_obj_set_style_border_color(card, lv_color_hex(KX_COLOR_LINE), 0);
+	lv_obj_set_style_border_color(card, lv_color_hex(KX_COLOR_ACCENT),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_border_width(card, 2, LV_STATE_FOCUSED);
-	lv_obj_set_style_bg_color(card, lv_color_hex(COLOR_PANEL_2),
+	lv_obj_set_style_bg_color(card, lv_color_hex(KX_COLOR_PANEL_2),
 		LV_STATE_FOCUSED);
 	lv_obj_set_style_pad_all(card, ui->hd ? 16 : 10, 0);
 	lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
@@ -188,7 +142,7 @@ static void build_card(struct kx_ui *ui, int slot, const char *title,
 	lv_obj_set_user_data(card, (void *)(intptr_t)slot);
 	lv_obj_add_event_cb(card, card_clicked, LV_EVENT_CLICKED, ui);
 
-	uint32_t accent = game ? COLOR_GAME : COLOR_ACCENT;
+	uint32_t accent = game ? KX_COLOR_GAME : KX_COLOR_ACCENT;
 	lv_obj_t *badge = lv_obj_create(card);
 	lv_obj_remove_style_all(badge);
 	lv_obj_set_size(badge, ui->hd ? 40 : 28, ui->hd ? 40 : 28);
@@ -201,8 +155,8 @@ static void build_card(struct kx_ui *ui, int slot, const char *title,
 	lv_obj_remove_flag(badge, LV_OBJ_FLAG_SCROLLABLE);
 
 	char glyph[8];
-	first_glyph(title, glyph);
-	lv_obj_t *mark = label(badge, glyph, ui->hd ? ui->font_title : ui->font_body,
+	kx_ui_first_glyph(title, glyph);
+	lv_obj_t *mark = kx_ui_label(badge, glyph, ui->hd ? ui->font_title : ui->font_body,
 		accent);
 	lv_obj_center(mark);
 
@@ -211,7 +165,7 @@ static void build_card(struct kx_ui *ui, int slot, const char *title,
 	lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
 	lv_obj_set_width(name, card_width - 20);
 	lv_obj_set_style_text_font(name, ui->font_body, 0);
-	lv_obj_set_style_text_color(name, lv_color_hex(COLOR_TEXT), 0);
+	lv_obj_set_style_text_color(name, lv_color_hex(KX_COLOR_TEXT), 0);
 	lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
 
 	lv_obj_t *comment = lv_label_create(card);
@@ -219,7 +173,7 @@ static void build_card(struct kx_ui *ui, int slot, const char *title,
 	lv_label_set_long_mode(comment, LV_LABEL_LONG_DOT);
 	lv_obj_set_width(comment, card_width - 20);
 	lv_obj_set_style_text_font(comment, ui->font_small, 0);
-	lv_obj_set_style_text_color(comment, lv_color_hex(COLOR_MUTED), 0);
+	lv_obj_set_style_text_color(comment, lv_color_hex(KX_COLOR_MUTED), 0);
 	lv_obj_set_style_text_align(comment, LV_TEXT_ALIGN_CENTER, 0);
 
 	ui->cards[slot] = card;
@@ -233,7 +187,7 @@ static void build_launcher(struct kx_ui *ui) {
 	ui->launcher = lv_obj_create(ui->overlay_root);
 	lv_obj_remove_style_all(ui->launcher);
 	lv_obj_set_size(ui->launcher, ui->width, ui->content_height);
-	lv_obj_set_style_bg_color(ui->launcher, lv_color_hex(COLOR_BG), 0);
+	lv_obj_set_style_bg_color(ui->launcher, lv_color_hex(KX_COLOR_BG), 0);
 	lv_obj_set_style_bg_opa(ui->launcher, LV_OPA_COVER, 0);
 	lv_obj_set_flex_flow(ui->launcher, LV_FLEX_FLOW_COLUMN);
 	lv_obj_set_style_pad_all(ui->launcher, ui->hd ? 24 : 16, 0);
@@ -249,9 +203,9 @@ static void build_launcher(struct kx_ui *ui) {
 		LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	lv_obj_set_style_border_width(head, 1, 0);
 	lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
-	lv_obj_set_style_border_color(head, lv_color_hex(COLOR_LINE), 0);
-	ui->launcher_title = label(head, "应用", ui->font_title, COLOR_TEXT);
-	ui->launcher_hint = label(head, "", ui->font_small, COLOR_MUTED);
+	lv_obj_set_style_border_color(head, lv_color_hex(KX_COLOR_LINE), 0);
+	ui->launcher_title = kx_ui_label(head, "应用", ui->font_title, KX_COLOR_TEXT);
+	ui->launcher_hint = kx_ui_label(head, "", ui->font_small, KX_COLOR_MUTED);
 
 	ui->launcher_grid = lv_obj_create(ui->launcher);
 	lv_obj_remove_style_all(ui->launcher_grid);
@@ -264,9 +218,9 @@ static void build_launcher(struct kx_ui *ui) {
 	lv_obj_set_style_pad_row(ui->launcher_grid, ui->hd ? 14 : 10, 0);
 	lv_obj_remove_flag(ui->launcher_grid, LV_OBJ_FLAG_SCROLLABLE);
 
-	ui->launcher_footer = label(ui->launcher,
+	ui->launcher_footer = kx_ui_label(ui->launcher,
 		"A 启动  B 返回  X 游戏库  L1/R1 翻页", ui->font_small,
-		COLOR_MUTED);
+		KX_COLOR_MUTED);
 	lv_obj_set_style_pad_top(ui->launcher_footer, 2, 0);
 }
 
@@ -274,7 +228,7 @@ void kx_ui_overlay_build(struct kx_ui *ui) {
 	ui->overlay_root = lv_obj_create(NULL);
 	lv_obj_remove_style_all(ui->overlay_root);
 	lv_obj_set_size(ui->overlay_root, ui->width, ui->content_height);
-	lv_obj_set_style_bg_color(ui->overlay_root, lv_color_hex(COLOR_BG), 0);
+	lv_obj_set_style_bg_color(ui->overlay_root, lv_color_hex(KX_COLOR_BG), 0);
 	lv_obj_set_style_bg_opa(ui->overlay_root, LV_OPA_COVER, 0);
 	lv_obj_remove_flag(ui->overlay_root, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -291,7 +245,7 @@ void kx_ui_overlay_build(struct kx_ui *ui) {
 	kx_ui_power_build(ui);
 	kx_ui_appmgr_build(ui);
 	kx_ui_services_build(ui);
-	load_screen(ui->overlay_display, ui->overlay_root);
+	kx_ui_load_screen(ui->overlay_display, ui->overlay_root);
 }
 
 static void update_launcher_chrome(struct kx_ui *ui) {
@@ -505,11 +459,11 @@ void kx_ui_overlay_update(struct kx_ui *ui) {
 
 	if (ui->card_count == 0) {
 		if (rebuild) {
-			lv_obj_t *empty = label(ui->launcher_grid,
+			lv_obj_t *empty = kx_ui_label(ui->launcher_grid,
 				games_mode ? "游戏目录为空\n"
 					"将 ROM 放入 /roms 或 ~/roms"
 				: "应用列表为空",
-				ui->font_body, COLOR_MUTED);
+				ui->font_body, KX_COLOR_MUTED);
 			lv_obj_set_width(empty, LV_PCT(100));
 			lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
 		}

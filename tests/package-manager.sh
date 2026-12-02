@@ -88,9 +88,9 @@ chmod +x "$TMP/pacman"
 BUILD=${KEYNUX_PKG_BUILD:-"$TMP/bin"}
 if [ ! -x "$TMP/bin/keynux-pkgd" ]; then
 	mkdir -p "$TMP/bin"
-	cc -O2 -std=c11 -D_GNU_SOURCE -I"$ROOT/src/pkg" \
+	cc -O2 -std=c11 -D_GNU_SOURCE -I"$ROOT/src" -I"$ROOT/src/pkg" \
 		-o "$TMP/bin/keynux-pkgd" "$ROOT/src/pkg/pkgd.c" \
-		"$ROOT/src/pkg/common.c"
+		"$ROOT/src/pkg/common.c" "$ROOT/src/util/buf.c"
 	cc -O2 -std=c11 -D_GNU_SOURCE -I"$ROOT/src/pkg" \
 		-o "$TMP/bin/keynux-pkg" "$ROOT/src/pkg/ctl.c" \
 		"$ROOT/src/pkg/common.c"

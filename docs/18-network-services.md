@@ -93,6 +93,7 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 | `src/ui/services_client.c` | 读取 `keynux-service --plain list`、解析状态并提交动作 |
 | `src/ui/ui_services.c` | 图形服务页：LVGL 行、焦点与提示 |
 | `src/ui/ui_settings.c` | 设置中心第 9 行入口 |
-| `src/ipc/ipc.c` | `services.*` IPC 命令与状态字段 |
+| `src/ipc/commands.c` | `services.*` IPC 命令分发 |
+| `src/ipc/state.c` | 服务状态字段序列化 |
 | `tests/services.sh` | 命令行回归 |
 | `tests/smoke.sh` | QEMU 冒烟断言 |
