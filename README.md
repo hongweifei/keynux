@@ -40,6 +40,7 @@
 12. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
 13. **内存交换**：`keynux-swap.service` 在图形会话前启用 zram 与低优先级交换文件；zram 按内存比例分配并使用 zstd，交换文件仅在 zram 用尽后承担换出。
 14. **网络服务管理**：`data/network/services.conf` 登记首批网络服务，`keynux-service` 查询状态并通过 `sudo -n systemctl` 启停与设置开机自启；设置中心第 9 行提供图形入口，只操作登记表内的单元。
+15. **系统包拆分**：`keynux-system` 作为元包，网络、服务、电源、交换、更新与机型描述分别由职责更窄的包提供；组件包替换旧单体包，镜像构建与离线更新清单按拆包后的顺序处理。
 
 ## 目录结构
 
@@ -100,6 +101,9 @@ sh tests/app-profiles.sh
 
 # 内存交换：zram、交换文件、服务依赖与打包声明
 sh tests/swap.sh
+
+# 系统包拆分：组件包、元包依赖、构建顺序与更新清单
+sh tests/packages.sh
 
 # 网络服务：登记表、状态读取、启停、开机自启与编号校验
 sh tests/services.sh

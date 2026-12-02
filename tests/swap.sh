@@ -5,7 +5,8 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SWAP="$ROOT/data/swap"
 SERVICE="$SWAP/keynux-swap.service"
-PKG="$ROOT/packages/keynux-system/PKGBUILD"
+PKG="$ROOT/packages/keynux-swap/PKGBUILD"
+INSTALL="$ROOT/packages/keynux-swap/keynux-swap.install"
 
 PASS=0
 FAIL=0
@@ -25,7 +26,8 @@ check "服务随 multi-user 启动" "$(grep -c '^WantedBy=multi-user.target$' "$
 check "服务先于图形会话" "$(grep -c '^Before=keynux.service$' "$SERVICE" || true)" "1"
 check "服务执行交换脚本" "$(grep -c '^ExecStart=/usr/bin/keynux-swap$' "$SERVICE" || true)" "1"
 check "swappiness" "$(grep -c '^vm.swappiness = 100$' "$SWAP/90-keynux-swap.conf" || true)" "1"
-check "安装脚本声明" "$(grep -c '^install=keynux-system.install$' "$PKG" || true)" "1"
+check "安装脚本声明" "$(grep -c '^install=keynux-swap.install$' "$PKG" || true)" "1"
+check "安装脚本启用服务" "$(grep -c 'systemctl enable keynux-swap.service' "$INSTALL" || true)" "1"
 check "安装交换服务" "$(grep -c 'usr/lib/systemd/system/keynux-swap.service' "$PKG" || true)" "1"
 check "依赖 util-linux" "$(grep -c "'util-linux'" "$PKG" || true)" "1"
 check "依赖 kmod" "$(grep -c "'kmod'" "$PKG" || true)" "1"

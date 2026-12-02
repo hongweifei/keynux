@@ -1,0 +1,19 @@
+# 机型描述：设备树、面板、按键、分辨率与指针参数。
+pkgname=keynux-devices
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux 机型描述配置"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+replaces=('keynux-system<0.4.0-4')
+conflicts=('keynux-system<0.4.0-4')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  for profile in "$KEYNUX_SRC"/data/devices/*.conf; do
+    install -Dm644 "$profile" \
+      "$pkgdir/usr/share/keynux/devices/$(basename "$profile")"
+  done
+}

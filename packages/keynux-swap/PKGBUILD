@@ -1,0 +1,25 @@
+# 内存交换：zram 与磁盘交换文件，服务在图形会话前启动。
+pkgname=keynux-swap
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux zram 与磁盘交换配置"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('systemd' 'util-linux' 'kmod')
+replaces=('keynux-system<0.4.0-4')
+conflicts=('keynux-system<0.4.0-4')
+source=()
+install=keynux-swap.install
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/swap/keynux-swap" \
+    "$pkgdir/usr/bin/keynux-swap"
+  install -Dm644 "$KEYNUX_SRC/data/swap/keynux-swap.service" \
+    "$pkgdir/usr/lib/systemd/system/keynux-swap.service"
+  install -Dm644 "$KEYNUX_SRC/data/swap/swap.conf" \
+    "$pkgdir/etc/keynux/swap.conf"
+  install -Dm644 "$KEYNUX_SRC/data/swap/90-keynux-swap.conf" \
+    "$pkgdir/etc/sysctl.d/90-keynux-swap.conf"
+}

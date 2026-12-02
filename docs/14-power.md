@@ -66,12 +66,12 @@ SP 机型的合盖开关上报 `SW_LID`。`seat` 把开关设备交给 `kx_power
 | 重启 | `loginctl reboot` | `org.freedesktop.login1.reboot` |
 | 关机 | `loginctl poweroff` | `org.freedesktop.login1.power-off` |
 
-`keynux-system` 安装两项系统配置：
+`keynux-power` 安装两项系统配置：
 
 - `/etc/systemd/logind.conf.d/10-keynux-logind.conf`：把电源键、休眠键与合盖交给会话处理，避免 logind 抢先挂起。
 - `/usr/share/polkit-1/rules.d/50-keynux-power.rules`：允许本地活跃的 `wheel` 用户执行上述三个动作。
 
-这样合成器无需 root，也无需在进程内保存提权凭据。镜像基础包包含 `polkit`；已装系统由 `keynux-system` 的依赖拉取。
+这样合成器无需 root，也无需在进程内保存提权凭据。镜像基础包包含 `polkit`；已装系统由 `keynux-power` 的依赖拉取。
 
 ## 配置
 

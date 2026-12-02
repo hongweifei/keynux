@@ -1,0 +1,31 @@
+# 网络与蓝牙连接配置：iwd 前端、BlueZ 前端与内核 UHID 模块。
+pkgname=keynux-network
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux 网络与蓝牙连接配置"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd')
+replaces=('keynux-system<0.4.0-4')
+conflicts=('keynux-system<0.4.0-4')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/network/keynux-net" \
+    "$pkgdir/usr/bin/keynux-net"
+  install -Dm755 "$KEYNUX_SRC/data/network/keynux-bt" \
+    "$pkgdir/usr/bin/keynux-bt"
+  install -Dm644 "$KEYNUX_SRC/data/network/iwd-main.conf" \
+    "$pkgdir/etc/iwd/main.conf"
+  install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-main.conf" \
+    "$pkgdir/etc/bluetooth/main.conf"
+  install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-no-condition.conf" \
+    "$pkgdir/etc/systemd/system/bluetooth.service.d/10-keynux-no-condition.conf"
+  install -Dm644 "$KEYNUX_SRC/data/network/uhid.conf" \
+    "$pkgdir/etc/modules-load.d/uhid.conf"
+  install -d "$pkgdir/etc/systemd/system/multi-user.target.wants"
+  ln -sf /usr/lib/systemd/system/bluetooth.service \
+    "$pkgdir/etc/systemd/system/multi-user.target.wants/bluetooth.service"
+}

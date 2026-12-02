@@ -101,7 +101,7 @@ set -euo pipefail
 export KEYNUX_SRC=/root/keynux
 chown -R keynux:keynux /root/keynux
 cd /root/keynux/packages
-for pkg in wlroots-0.20 keynux-wm keynux-session keynux-system keynux-pkg keynux-meta; do
+for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system keynux-pkg keynux-meta; do
   su keynux -c "cd $pkg && KEYNUX_SRC=/root/keynux makepkg -si --noconfirm"
 done
 INNER

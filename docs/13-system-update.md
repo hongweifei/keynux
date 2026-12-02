@@ -25,9 +25,17 @@ bundle/
 └── packages/
     ├── keynux-wm-0.4.0-1-aarch64.pkg.tar.zst
     ├── keynux-session-0.4.0-1-any.pkg.tar.zst
-    ├── keynux-system-0.4.0-3-any.pkg.tar.zst
+    ├── keynux-devices-0.4.0-1-any.pkg.tar.zst
+    ├── keynux-network-0.4.0-1-any.pkg.tar.zst
+    ├── keynux-services-0.4.0-1-any.pkg.tar.zst
+    ├── keynux-power-0.4.0-1-any.pkg.tar.zst
+    ├── keynux-swap-0.4.0-1-any.pkg.tar.zst
+    ├── keynux-update-0.4.0-1-any.pkg.tar.zst
+    ├── keynux-system-0.4.0-4-any.pkg.tar.zst
     └── keynux-meta-0.4.0-1-any.pkg.tar.zst
 ```
+
+`keynux-system` 是元包，只依赖并登记 `keynux-devices`、`keynux-network`、`keynux-services`、`keynux-power`、`keynux-swap` 与 `keynux-update`，自身不安装配置文件。拆分后的组件包声明替换 `keynux-system<0.4.0-4`，从旧单体包升级时由同一个 pacman 事务完成文件交接；更新清单需要同时包含六个组件包与 `keynux-system` 元包。
 
 `manifest` 每行一个字段：
 

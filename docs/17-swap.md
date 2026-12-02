@@ -48,7 +48,7 @@ sudo systemctl restart keynux-swap
 
 已经激活的 zram 不会因为配置变化自动调整容量；需要先 `swapoff` 再重启服务。已经存在的 `/swapfile` 也不会按新的 `SWAPFILE_MB` 重建，调整容量需要先停用交换并删除旧文件。`SWAPFILE_MB=0` 或 `SWAPFILE=` 可关闭磁盘交换，仅保留 zram；已经激活的交换文件需要手动 `swapoff`。
 
-`keynux-system` 包安装脚本会启用 `keynux-swap.service`，镜像构建脚本也会在 `configure_system` 中显式启用。服务文件位于 `/usr/lib/systemd/system/keynux-swap.service`。
+`keynux-swap` 包安装脚本会启用 `keynux-swap.service`，镜像构建脚本也会在 `configure_system` 中显式启用。服务文件位于 `/usr/lib/systemd/system/keynux-swap.service`。
 
 ## 容量与优先级
 
@@ -62,7 +62,7 @@ zram 的优先级高于磁盘交换文件。内核会先压缩匿名页到 zram�
 sh tests/swap.sh
 ```
 
-静态测试覆盖脚本语法、配置值、服务依赖、安装声明与 `swappiness`，共 16 项。
+静态测试覆盖脚本语法、配置值、服务依赖、安装声明与 `swappiness`，共 17 项。
 
 QEMU 实测使用 1GB 内存：
 

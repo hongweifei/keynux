@@ -21,12 +21,13 @@ sh -n data/session/keynux-session data/session/keynux-launch \
       data/swap/keynux-swap data/swap/swap.conf \
       data/update/keynux-update tests/smoke.sh tests/device-profiles.sh \
       tests/update-check.sh tests/package-manager.sh tests/app-profiles.sh \
-      tests/swap.sh
+      tests/swap.sh tests/packages.sh
 bash -n image/build-image.sh
 shellcheck data/session/keynux-session data/session/keynux-launch \
            data/swap/keynux-swap data/update/keynux-update image/build-image.sh \
            tests/smoke.sh tests/device-profiles.sh tests/update-check.sh \
-           tests/package-manager.sh tests/app-profiles.sh tests/swap.sh
+           tests/package-manager.sh tests/app-profiles.sh tests/swap.sh \
+           tests/packages.sh
 ```
 
 机型描述与更新清单可以独立于合成器验证：
@@ -37,11 +38,14 @@ sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-
 sh tests/package-manager.sh   # 清单、安装、卸载、权限拒绝、并发与断连
 sh tests/app-profiles.sh       # 画像覆盖、语法、启动注入与专用配置
 sh tests/swap.sh               # zram、交换文件、服务依赖与打包声明
+sh tests/packages.sh           # 系统包拆分、元包依赖、构建顺序与更新清单
 ```
 
 `tests/app-profiles.sh` 验证 31 项：8 个首批应用都有画像，画像语法正确，`keynux-launch` 按命令名加载画像并拒绝越界名称，版本化命令回退到主画像，Firefox、Chromium、VLC 的关键环境变量已导出，mpv 与 htop 使用系统配置路径。
 
-`tests/swap.sh` 验证 16 项：交换脚本与配置语法、zram 比例与上限、交换文件大小、zram 与交换文件优先级、服务依赖、`swappiness`、包安装声明与依赖。
+`tests/swap.sh` 验证 17 项：交换脚本与配置语法、zram 比例与上限、交换文件大小、zram 与交换文件优先级、服务依赖、`swappiness`、包安装声明、安装脚本启用服务与依赖。
+
+`tests/packages.sh` 验证 31 项：六个拆分包的定义与旧包替换约束、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
 
 `tests/package-manager.sh` 在临时目录编译服务与命令行，用伪造 pacman 维护仓库与已安装集合，不接触宿主系统的包数据库。覆盖 18 项：套接字就绪、初始状态、清单读取、安装落地、卸载移除、核心包拒绝、非清单包拒绝、非法包名、仓库缺失、并发拒绝、慢任务回收、搜索、刷新与断连。
 
@@ -144,7 +148,7 @@ sudo DEVICE=rg35xx-h KEYNUX_SRC=$PWD ./image/build-image.sh
 | 文件系统 | `fsck.vfat -n`、`e2fsck -fn` | 无错误 |
 | 引导配置 | 挂载 p1 查看 `extlinux/extlinux.conf` | `LINUX`、`FDT`、`root=PARTUUID` 三项与镜像一致 |
 | 设备树 | p1 下 `dtbs/` | 存在目标机型的 `.dtb` |
-| 机型 profile | `pacman -Qlp keynux-system` 与镜像 `/etc/keynux/device` | profile 安装到 `/usr/share/keynux/devices`，镜像写入目标机型 id |
+| 机型 profile | `pacman -Qlp keynux-devices` 与镜像 `/etc/keynux/device` | profile 安装到 `/usr/share/keynux/devices`，镜像写入目标机型 id |
 | 更新包 | `keynux-update check`、`apply --dry-run`、`apply`、`rollback` | 校验、安装、回退均成功，状态文件指向正确目录 |
 
 镜像构建之后先用 `qemu-system-aarch64` 直接引导内核与 initramfs 验证用户态启动，能在上机前排除大部分打包错误。

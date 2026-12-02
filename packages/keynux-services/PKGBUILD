@@ -1,0 +1,20 @@
+# 网络服务管理：登记表与 keynux-service 命令行。软件包安装由用户按需完成。
+pkgname=keynux-services
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux 网络服务登记表与 systemd 服务管理命令"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('systemd' 'openssh' 'sudo')
+replaces=('keynux-system<0.4.0-4')
+conflicts=('keynux-system<0.4.0-4')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/network/keynux-service" \
+    "$pkgdir/usr/bin/keynux-service"
+  install -Dm644 "$KEYNUX_SRC/data/network/services.conf" \
+    "$pkgdir/etc/keynux/services.conf"
+}

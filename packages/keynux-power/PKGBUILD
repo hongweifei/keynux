@@ -1,0 +1,20 @@
+# 电源策略：logind 的电源键与合盖行为，以及 polkit 电源动作规则。
+pkgname=keynux-power
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux logind 与 polkit 电源策略"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('systemd' 'polkit')
+replaces=('keynux-system<0.4.0-4')
+conflicts=('keynux-system<0.4.0-4')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm644 "$KEYNUX_SRC/data/power/10-keynux-logind.conf" \
+    "$pkgdir/etc/systemd/logind.conf.d/10-keynux-logind.conf"
+  install -Dm644 "$KEYNUX_SRC/data/power/50-keynux-power.rules" \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-keynux-power.rules"
+}

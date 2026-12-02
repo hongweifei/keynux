@@ -1,0 +1,51 @@
+#!/bin/sh
+# 系统包拆分回归：组件包、元包依赖、镜像构建顺序与更新清单。
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PKGS="$ROOT/packages"
+SYSTEM="$PKGS/keynux-system/PKGBUILD"
+
+PASS=0
+FAIL=0
+ok() { PASS=$((PASS + 1)); printf '  ok  %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; }
+check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 $3，实际 $2）"; fi; }
+
+for pkg in keynux-network keynux-services keynux-power keynux-swap \
+		keynux-update keynux-devices; do
+	check "包定义 $pkg" \
+		"$(grep -c "^pkgname=$pkg$" "$PKGS/$pkg/PKGBUILD" || true)" "1"
+	check "$pkg 替换旧系统包" \
+		"$(grep -c "replaces=('keynux-system<0.4.0-4')" "$PKGS/$pkg/PKGBUILD" || true)" "1"
+done
+
+DEPENDS=$(sed -n '/^depends=(/,/)$/p' "$SYSTEM")
+check "元包依赖网络包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-network'" || true)" "1"
+check "元包依赖服务包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-services'" || true)" "1"
+check "元包依赖电源包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-power'" || true)" "1"
+check "元包依赖交换包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-swap'" || true)" "1"
+check "元包依赖更新包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-update'" || true)" "1"
+check "元包依赖机型包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-devices'" || true)" "1"
+check "元包不再安装网络文件" "$(grep -c 'data/network/keynux-net' "$SYSTEM" || true)" "0"
+check "元包不再安装交换文件" "$(grep -c 'data/swap/keynux-swap' "$SYSTEM" || true)" "0"
+check "元包不含旧安装脚本" "$([ -e "$PKGS/keynux-system/keynux-system.install" ] && echo yes || echo no)" "no"
+
+check "网络包安装 iwd 前端" "$(grep -c 'data/network/keynux-net' "$PKGS/keynux-network/PKGBUILD" || true)" "1"
+check "服务包安装服务命令" "$(grep -c 'data/network/keynux-service' "$PKGS/keynux-services/PKGBUILD" || true)" "1"
+check "电源包安装 logind 配置" "$(grep -c 'data/power/10-keynux-logind.conf' "$PKGS/keynux-power/PKGBUILD" || true)" "1"
+check "交换包安装交换脚本" "$(grep -c 'data/swap/keynux-swap"' "$PKGS/keynux-swap/PKGBUILD" || true)" "1"
+check "更新包安装更新命令" "$(grep -c 'data/update/keynux-update' "$PKGS/keynux-update/PKGBUILD" || true)" "1"
+check "机型包安装设备描述" "$(grep -c 'data/devices' "$PKGS/keynux-devices/PKGBUILD" || true)" "1"
+
+check "镜像构建顺序" \
+	"$(grep -c 'keynux-devices keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system' "$ROOT/image/build-image.sh" || true)" "1"
+check "更新清单包含网络包" \
+	"$(grep -c '^package = keynux-network ' "$ROOT/data/update/manifest.example" || true)" "1"
+check "更新清单包含元包" \
+	"$(grep -c '^package = keynux-system ' "$ROOT/data/update/manifest.example" || true)" "1"
+check "状态查询包含网络包" \
+	"$(grep -c 'keynux-network' "$ROOT/data/update/keynux-update" || true)" "1"
+
+printf '\n通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
