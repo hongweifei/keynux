@@ -6,13 +6,14 @@ Keynux 的软件安装分为两条通道：应用与普通软件包通过 `keynu
 
 ```mermaid
 flowchart LR
-    UI[应用管理界面<br/>ui_appmgr.c] --> CLI[keynux-pkg<br/>命令行客户端]
+    UI[应用管理界面<br/>ui_appmgr.c] --> CLIENT[应用管理客户端<br/>appmgr_client.c]
+    CLIENT --> CLI[keynux-pkg<br/>命令行客户端]
     CLI -->|Unix 套接字| DAEMON[keynux-pkgd<br/>root 服务]
     DAEMON -->|fork / exec| PACMAN[pacman]
     DAEMON --> STATUS[/run/keynux/pkg.status/]
     DAEMON --> LOG[/var/log/keynux/pkg.log/]
     DAEMON --> CATALOG[/usr/share/keynux/apps/]
-    UI -->|每 500ms 读取| STATUS
+    CLIENT -->|每 500ms 读取| STATUS
     UPDATE[keynux-update<br/>离线签名包] -->|独立通道| PACMAN
 ```
 
@@ -21,7 +22,8 @@ flowchart LR
 | 服务 | `src/pkg/pkgd.c` | 接受请求、校验包名、启动 pacman、维护状态与日志 |
 | 命令行 | `src/pkg/ctl.c` | `keynux-pkg`，人类可读输出与 `--plain` 制表符输出 |
 | 协议与清单 | `src/pkg/pkg_protocol.h`、`src/pkg/common.c` | 行协议、包名校验、`.app` 清单解析与排序 |
-| 图形界面 | `src/ui/ui_appmgr.c` | 浏览、筛选、翻页、确认、提交任务、轮询状态 |
+| 图形界面 | `src/ui/ui_appmgr.c` | 浏览、筛选、翻页、确认与轮询状态 |
+| 界面客户端 | `src/ui/appmgr_client.c` | 读取应用清单与状态文件，校验包名并提交安装或卸载 |
 | 状态接口 | `include/keynux/pkg.h` | 路径常量与 `struct kx_pkg_status` |
 | systemd | `data/pkg/keynux-pkgd.service` | 开机启动服务，创建运行时与日志目录 |
 | 打包 | `packages/keynux-pkg/PKGBUILD` | 单独编译服务与命令行，安装清单与单元 |

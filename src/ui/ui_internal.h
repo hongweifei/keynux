@@ -22,7 +22,6 @@
 #define KX_UI_PAGE_SIZE 9
 #define KX_UI_SETTINGS_ROWS 9
 #define KX_UI_SERVICE_ROWS 5
-#define KX_UI_MAX_SERVICES 12
 #define KX_UI_POWER_ROWS 3
 #define KX_UI_SETTINGS_EXEC "__keynux_settings__"
 #define KX_UI_APPMGR_EXEC "__keynux_appmgr__"

@@ -17,14 +17,15 @@ Keynux 用一张系统级登记表管理常用的网络服务。图形界面与 
 
 ```mermaid
 flowchart LR
-    UI[设置中心<br/>网络服务页] --> CLI[keynux-service]
+    UI[设置中心<br/>网络服务页] --> CLIENT[服务客户端<br/>services_client]
+    CLIENT --> CLI[keynux-service]
     TERM[终端] --> CLI
     CLI -->|只读| SYS[systemctl<br/>is-active / is-enabled]
     CLI -->|sudo -n| ROOT[systemctl<br/>start / stop / enable / disable]
     ROOT --> UNIT[登记表内的 systemd 单元]
 ```
 
-状态读取不需要 root：`keynux-service` 以当前用户执行 `systemctl cat`、`is-active --quiet` 与 `is-enabled --quiet`。启停与开机自启通过 `sudo -n systemctl` 执行，依赖镜像中 `%wheel ALL=(ALL) NOPASSWD: ALL` 的既有策略。图形界面只调用 `keynux-service`，不直接调用 systemctl，也不接受用户输入的单元名。
+状态读取不需要 root：`keynux-service` 以当前用户执行 `systemctl cat`、`is-active --quiet` 与 `is-enabled --quiet`。启停与开机自启通过 `sudo -n systemctl` 执行，依赖镜像中 `%wheel ALL=(ALL) NOPASSWD: ALL` 的既有策略。图形界面经 `services_client` 调用 `keynux-service`，界面文件不拼装 systemctl 命令，也不接受用户输入的单元名。
 
 `keynux-service` 先按编号查表，再使用表中的单元执行动作。未登记的编号、包含路径片段的编号与未安装的单元都会被拒绝；因此界面与命令都不能越过登记表操作 `systemd`。
 
@@ -89,7 +90,8 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 | --- | --- |
 | `data/network/services.conf` | 服务登记表 |
 | `data/network/keynux-service` | 命令行与状态查询 |
-| `src/ui/ui_services.c` | 图形服务页 |
+| `src/ui/services_client.c` | 读取 `keynux-service --plain list`、解析状态并提交动作 |
+| `src/ui/ui_services.c` | 图形服务页：LVGL 行、焦点与提示 |
 | `src/ui/ui_settings.c` | 设置中心第 9 行入口 |
 | `src/ipc/ipc.c` | `services.*` IPC 命令与状态字段 |
 | `tests/services.sh` | 命令行回归 |

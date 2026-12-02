@@ -8,6 +8,7 @@ struct kx_output;
 struct kx_ui;
 
 #include "keynux/input.h"
+#include "keynux/service.h"
 
 void kx_ui_init(const char *font_path);
 struct kx_ui *kx_ui_create(struct kx_server *server, struct kx_output *output);
@@ -50,13 +51,6 @@ void kx_ui_get_appmgr_state(struct kx_server *server,
 	struct kx_ui_appmgr_state *state);
 
 /* 网络服务：按登记表启停 systemd 单元并管理开机自启。 */
-enum kx_service_action {
-	KX_SERVICE_START = 0,
-	KX_SERVICE_STOP,
-	KX_SERVICE_ENABLE,
-	KX_SERVICE_DISABLE,
-};
-
 void kx_ui_services_show(struct kx_server *server, bool open,
 	bool from_settings);
 void kx_ui_services_reload(struct kx_server *server);

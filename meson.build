@@ -86,7 +86,9 @@ kx_sources = files(
   'src/ui/ui_power.c',
   'src/ui/ui_settings.c',
   'src/ui/ui_appmgr.c',
+  'src/ui/appmgr_client.c',
   'src/ui/ui_services.c',
+  'src/ui/services_client.c',
 )
 
 kx_link_args = []

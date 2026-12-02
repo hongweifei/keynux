@@ -1,8 +1,8 @@
-/* 网络服务：读取登记表并启停 systemd 单元。 */
+/* 网络服务界面：LVGL 行、焦点与提示。 */
 #include "ui_internal.h"
 
-#include "keynux/focus.h"
 #include "keynux/output.h"
+#include "services_client.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,18 +18,6 @@
 #define COLOR_OK 0x6ee7b7
 #define COLOR_WARN 0xffb86b
 
-struct kx_service_entry {
-	char id[16];
-	char name[32];
-	char unit[48];
-	char package[48];
-	int port;
-	char description[64];
-	bool installed;
-	bool active;
-	bool enabled;
-};
-
 struct kx_service_mgr {
 	struct kx_ui *ui;
 	lv_obj_t *root;
@@ -43,8 +31,7 @@ struct kx_service_mgr {
 	lv_obj_t *subs[KX_UI_SERVICE_ROWS];
 	lv_obj_t *actions[KX_UI_SERVICE_ROWS];
 	lv_group_t *group;
-	struct kx_service_entry entries[KX_UI_MAX_SERVICES];
-	int count;
+	struct kx_service_list services;
 	int shown_count;
 	int focus;
 	int page;
@@ -52,25 +39,9 @@ struct kx_service_mgr {
 	uint64_t busy_since;
 	bool busy;
 	enum kx_service_action pending_action;
-	char pending_id[16];
+	char pending_id[KX_SERVICE_ID_MAX];
 	char message[160];
-	char error[96];
 };
-
-static bool safe_id(const char *id) {
-	if (id == NULL || id[0] == '\0') {
-		return false;
-	}
-	for (const char *cursor = id; *cursor != '\0'; cursor++) {
-		if ((*cursor >= 'a' && *cursor <= 'z') ||
-				(*cursor >= '0' && *cursor <= '9') ||
-				*cursor == '-') {
-			continue;
-		}
-		return false;
-	}
-	return true;
-}
 
 static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
 		uint32_t color) {
@@ -81,131 +52,21 @@ static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
 	return item;
 }
 
-static char *next_field(char **cursor) {
-	if (cursor == NULL || *cursor == NULL) {
-		return NULL;
-	}
-	char *field = *cursor;
-	char *tab = strchr(field, '\t');
-	if (tab != NULL) {
-		*tab = '\0';
-		*cursor = tab + 1;
-	} else {
-		*cursor = NULL;
-	}
-	return field;
-}
-
 static bool read_services(struct kx_service_mgr *mgr) {
-	const char *program = getenv("KEYNUX_SERVICE");
-	if (program == NULL || program[0] == '\0') {
-		program = "keynux-service";
-	}
-	char command[256];
-	snprintf(command, sizeof(command), "%s --plain list 2>/dev/null",
-		program);
-	FILE *pipe = popen(command, "r");
-	if (pipe == NULL) {
-		snprintf(mgr->error, sizeof(mgr->error), "无法启动服务管理命令");
-		return false;
-	}
-
-	struct kx_service_entry loaded[KX_UI_MAX_SERVICES];
-	int count = 0;
-	char line[768];
-	while (count < KX_UI_MAX_SERVICES && fgets(line, sizeof(line), pipe)) {
-		char *cursor = line;
-		char *id = next_field(&cursor);
-		char *name = next_field(&cursor);
-		char *port = next_field(&cursor);
-		char *unit = next_field(&cursor);
-		char *installed = next_field(&cursor);
-		char *active = next_field(&cursor);
-		char *enabled = next_field(&cursor);
-		char *description = next_field(&cursor);
-		if (id == NULL || name == NULL || port == NULL || unit == NULL ||
-				installed == NULL || active == NULL ||
-				enabled == NULL || description == NULL ||
-				!safe_id(id)) {
-			continue;
-		}
-		description[strcspn(description, "\r\n")] = '\0';
-		struct kx_service_entry *entry = &loaded[count];
-		memset(entry, 0, sizeof(*entry));
-		snprintf(entry->id, sizeof(entry->id), "%s", id);
-		snprintf(entry->name, sizeof(entry->name), "%s", name);
-		snprintf(entry->unit, sizeof(entry->unit), "%s", unit);
-		entry->port = atoi(port);
-		snprintf(entry->description, sizeof(entry->description), "%s",
-			description);
-		entry->installed = atoi(installed) != 0;
-		entry->active = atoi(active) != 0;
-		entry->enabled = atoi(enabled) != 0;
-		count++;
-	}
-	int status = pclose(pipe);
-	if (count == 0) {
-		snprintf(mgr->error, sizeof(mgr->error),
-			status == 0 ? "服务登记表为空" : "服务管理命令不可用");
-		return false;
-	}
-	memcpy(mgr->entries, loaded, sizeof(loaded[0]) * (size_t)count);
-	mgr->count = count;
-	mgr->error[0] = '\0';
-	return true;
+	return kx_service_list_load(&mgr->services);
 }
 
-static struct kx_service_entry *focused_entry(struct kx_service_mgr *mgr) {
+static const struct kx_service_entry *focused_entry(
+		struct kx_service_mgr *mgr) {
 	int index = mgr->page * KX_UI_SERVICE_ROWS + mgr->focus;
-	if (index < 0 || index >= mgr->count) {
+	if (index < 0 || index >= mgr->services.count) {
 		return NULL;
 	}
-	return &mgr->entries[index];
-}
-
-static struct kx_service_entry *find_entry(struct kx_service_mgr *mgr,
-		const char *id) {
-	for (int i = 0; i < mgr->count; i++) {
-		if (strcmp(mgr->entries[i].id, id) == 0) {
-			return &mgr->entries[i];
-		}
-	}
-	return NULL;
-}
-
-static const char *action_name(enum kx_service_action action) {
-	switch (action) {
-	case KX_SERVICE_START: return "start";
-	case KX_SERVICE_STOP: return "stop";
-	case KX_SERVICE_ENABLE: return "enable";
-	case KX_SERVICE_DISABLE: return "disable";
-	default: return "";
-	}
-}
-
-static const char *action_verb(enum kx_service_action action) {
-	switch (action) {
-	case KX_SERVICE_START: return "正在启动";
-	case KX_SERVICE_STOP: return "正在停止";
-	case KX_SERVICE_ENABLE: return "正在设置开机启用";
-	case KX_SERVICE_DISABLE: return "正在设置开机禁用";
-	default: return "";
-	}
-}
-
-static bool target_reached(const struct kx_service_entry *entry,
-		enum kx_service_action action) {
-	switch (action) {
-	case KX_SERVICE_START: return entry->active;
-	case KX_SERVICE_STOP: return !entry->active;
-	case KX_SERVICE_ENABLE: return entry->enabled;
-	case KX_SERVICE_DISABLE: return !entry->enabled;
-	default: return true;
-	}
+	return &mgr->services.entries[index];
 }
 
 static void toggle_active(struct kx_service_mgr *mgr) {
-	struct kx_service_entry *entry = focused_entry(mgr);
+	const struct kx_service_entry *entry = focused_entry(mgr);
 	if (entry == NULL) {
 		return;
 	}
@@ -218,7 +79,7 @@ static void toggle_active(struct kx_service_mgr *mgr) {
 }
 
 static void toggle_enabled(struct kx_service_mgr *mgr) {
-	struct kx_service_entry *entry = focused_entry(mgr);
+	const struct kx_service_entry *entry = focused_entry(mgr);
 	if (entry == NULL) {
 		return;
 	}
@@ -405,7 +266,7 @@ void kx_ui_services_update(struct kx_ui *ui) {
 	if (mgr == NULL || mgr->root == NULL) {
 		return;
 	}
-	mgr->shown_count = mgr->count;
+	mgr->shown_count = mgr->services.count;
 	int pages = (mgr->shown_count + KX_UI_SERVICE_ROWS - 1) /
 		KX_UI_SERVICE_ROWS;
 	if (pages < 1) pages = 1;
@@ -427,7 +288,8 @@ void kx_ui_services_update(struct kx_ui *ui) {
 			continue;
 		}
 		lv_obj_remove_flag(mgr->rows[slot], LV_OBJ_FLAG_HIDDEN);
-		struct kx_service_entry *entry = &mgr->entries[index];
+		const struct kx_service_entry *entry =
+			&mgr->services.entries[index];
 		lv_label_set_text(mgr->names[slot], entry->name);
 		char subtitle[128];
 		snprintf(subtitle, sizeof(subtitle), "%s · 端口 %d",
@@ -451,12 +313,12 @@ void kx_ui_services_update(struct kx_ui *ui) {
 
 	lv_label_set_text_fmt(mgr->hint, "%d 项服务 · 第 %d/%d 页",
 		mgr->shown_count, mgr->page + 1, pages);
-	if (mgr->error[0] != '\0') {
-		lv_label_set_text(mgr->status, mgr->error);
+	if (mgr->services.error[0] != '\0') {
+		lv_label_set_text(mgr->status, mgr->services.error);
 		lv_obj_set_style_text_color(mgr->status,
 			lv_color_hex(COLOR_WARN), 0);
 	} else {
-		struct kx_service_entry *entry = focused_entry(mgr);
+		const struct kx_service_entry *entry = focused_entry(mgr);
 		if (entry != NULL) {
 			if (entry->installed) {
 				lv_label_set_text_fmt(mgr->status, "%s · %s",
@@ -500,9 +362,9 @@ void kx_ui_services_poll(struct kx_ui *ui) {
 	mgr->last_poll = now;
 	read_services(mgr);
 	if (mgr->busy) {
-		struct kx_service_entry *entry =
-			find_entry(mgr, mgr->pending_id);
-		if (entry == NULL || target_reached(entry,
+		const struct kx_service_entry *entry =
+			kx_service_find(&mgr->services, mgr->pending_id);
+		if (entry == NULL || kx_service_target_reached(entry,
 				mgr->pending_action)) {
 			mgr->busy = false;
 			if (entry != NULL) {
@@ -520,7 +382,8 @@ void kx_ui_services_poll(struct kx_ui *ui) {
 			}
 		} else if (now - mgr->busy_since > 8000) {
 			mgr->busy = false;
-			snprintf(mgr->error, sizeof(mgr->error),
+			snprintf(mgr->services.error,
+				sizeof(mgr->services.error),
 				"服务操作超时，请检查 systemd 状态");
 			kx_ui_toast(ui->server, "服务操作超时");
 		}
@@ -594,7 +457,7 @@ bool kx_ui_services_key(struct kx_ui *ui, enum kx_btn button, bool pressed) {
 		toggle_enabled(mgr);
 		break;
 	case KX_BTN_X:
-		mgr->error[0] = '\0';
+		mgr->services.error[0] = '\0';
 		read_services(mgr);
 		snprintf(mgr->message, sizeof(mgr->message), "已刷新服务状态");
 		break;
@@ -634,7 +497,7 @@ void kx_ui_services_show(struct kx_server *server, bool open,
 		if (ui->services != NULL) {
 			ui->services->page = 0;
 			ui->services->focus = 0;
-			ui->services->error[0] = '\0';
+			ui->services->services.error[0] = '\0';
 			snprintf(ui->services->message,
 				sizeof(ui->services->message),
 				"按 A 启动或停止");
@@ -664,7 +527,7 @@ void kx_ui_services_show(struct kx_server *server, bool open,
 
 bool kx_ui_services_action(struct kx_server *server, const char *id,
 		enum kx_service_action action) {
-	if (!safe_id(id)) {
+	if (!kx_service_id_valid(id)) {
 		return false;
 	}
 	struct kx_ui *ui = server->focused_output != NULL
@@ -672,21 +535,19 @@ bool kx_ui_services_action(struct kx_server *server, const char *id,
 	if (ui == NULL || ui->services == NULL) {
 		return false;
 	}
-	struct kx_service_entry *entry = find_entry(ui->services, id);
-	if (entry == NULL || !entry->installed) {
+	const struct kx_service_entry *entry =
+		kx_service_find(&ui->services->services, id);
+	if (entry == NULL || !entry->installed ||
+			!kx_service_submit(entry, action)) {
 		return false;
 	}
-	char command[256];
-	snprintf(command, sizeof(command), "keynux-service %s %s",
-		action_name(action), id);
-	kx_spawn(command);
 	ui->services->busy = true;
 	ui->services->busy_since = lv_tick_get();
 	ui->services->pending_action = action;
 	snprintf(ui->services->pending_id,
 		sizeof(ui->services->pending_id), "%s", id);
 	snprintf(ui->services->message, sizeof(ui->services->message),
-		"%s %s", action_verb(action), entry->name);
+		"%s %s", kx_service_action_verb(action), entry->name);
 	kx_ui_services_update(ui);
 	return true;
 }
@@ -713,7 +574,7 @@ void kx_ui_get_services_state(struct kx_server *server,
 		KX_UI_SERVICE_ROWS;
 	state->pages = pages > 0 ? pages : 1;
 	state->busy = ui->services->busy;
-	struct kx_service_entry *entry = focused_entry(ui->services);
+	const struct kx_service_entry *entry = focused_entry(ui->services);
 	if (entry != NULL) {
 		snprintf(state->id, sizeof(state->id), "%s", entry->id);
 		state->active = entry->active;

@@ -1,14 +1,13 @@
-/* 应用管理：读取应用清单，安装与卸载软件包，展示任务状态。 */
+/* 应用管理界面：LVGL 行、焦点、确认框与提示。 */
 #include "ui_internal.h"
 
+#include "appmgr_client.h"
 #include "keynux/focus.h"
 #include "keynux/output.h"
-#include "keynux/pkg.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <time.h>
 
 #define COLOR_BG 0x0a101b
@@ -21,19 +20,6 @@
 #define COLOR_OK 0x6ee7b7
 #define COLOR_WARN 0xf6c177
 
-#define ROWS 5
-#define MAX_APPS 64
-
-struct app_entry {
-	char id[32];
-	char name[64];
-	char package[64];
-	char version[32];
-	char comment[96];
-	char category[24];
-	bool installed;
-};
-
 struct kx_appmgr {
 	struct kx_ui *ui;
 	lv_obj_t *root;
@@ -42,17 +28,16 @@ struct kx_appmgr {
 	lv_obj_t *hint;
 	lv_obj_t *status;
 	lv_obj_t *footer;
-	lv_obj_t *rows[ROWS];
-	lv_obj_t *names[ROWS];
-	lv_obj_t *subs[ROWS];
-	lv_obj_t *actions[ROWS];
+	lv_obj_t *rows[KX_APPMGR_ROWS];
+	lv_obj_t *names[KX_APPMGR_ROWS];
+	lv_obj_t *subs[KX_APPMGR_ROWS];
+	lv_obj_t *actions[KX_APPMGR_ROWS];
 	lv_obj_t *confirm;
 	lv_obj_t *confirm_title;
 	lv_obj_t *confirm_body;
 	lv_group_t *group;
-	struct app_entry entries[MAX_APPS];
-	int shown[MAX_APPS];
-	int count;
+	struct kx_appmgr_list catalog;
+	int shown[KX_APPMGR_MAX_APPS];
 	int shown_count;
 	int page;
 	int focus;
@@ -63,7 +48,6 @@ struct kx_appmgr {
 	uint64_t busy_since;
 	uint64_t last_poll;
 	char message[160];
-	char error[160];
 	char last_state[16];
 };
 
@@ -82,118 +66,20 @@ static lv_obj_t *label(lv_obj_t *parent, const char *text, lv_font_t *font,
 	return item;
 }
 
-static void read_status(struct kx_pkg_status *status) {
-	memset(status, 0, sizeof(*status));
-	status->battery = -1;
-	FILE *file = fopen(KX_PKG_STATUS_FILE, "r");
-	if (file == NULL) {
-		return;
-	}
-	char line[256];
-	while (fgets(line, sizeof(line), file) != NULL) {
-		char *equals = strchr(line, '=');
-		if (equals == NULL) {
-			continue;
-		}
-		*equals = '\0';
-		char *value = equals + 1;
-		char *newline = strchr(value, '\n');
-		if (newline != NULL) {
-			*newline = '\0';
-		}
-		if (strcmp(line, "state") == 0) {
-			snprintf(status->state, sizeof(status->state), "%s", value);
-		} else if (strcmp(line, "action") == 0) {
-			snprintf(status->action, sizeof(status->action), "%s", value);
-		} else if (strcmp(line, "message") == 0) {
-			snprintf(status->message, sizeof(status->message), "%s",
-				value);
-		} else if (strcmp(line, "updated") == 0) {
-			snprintf(status->updated, sizeof(status->updated), "%s",
-				value);
-		} else if (strcmp(line, "packages") == 0) {
-			status->packages = atoi(value);
-		} else if (strcmp(line, "upgradable") == 0) {
-			status->upgradable = atoi(value);
-		} else if (strcmp(line, "disk") == 0) {
-			status->disk_mb = atoi(value);
-		} else if (strcmp(line, "battery") == 0) {
-			status->battery = atoi(value);
-		} else if (strcmp(line, "batteryState") == 0) {
-			snprintf(status->battery_state,
-				sizeof(status->battery_state), "%s", value);
-		}
-	}
-	fclose(file);
-}
-
-static void copy_field(char *out, size_t size, const char *value) {
-	snprintf(out, size, "%s", value != NULL ? value : "");
-}
-
 static void load_apps(struct kx_appmgr *mgr) {
-	mgr->count = 0;
-	mgr->error[0] = '\0';
-	FILE *pipe = popen("keynux-pkg --plain apps", "r");
-	if (pipe == NULL) {
-		snprintf(mgr->error, sizeof(mgr->error), "无法启动软件包客户端");
-		return;
-	}
-	char line[512];
-	while (fgets(line, sizeof(line), pipe) != NULL &&
-			mgr->count < MAX_APPS) {
-		size_t length = strlen(line);
-		while (length > 0 && (line[length - 1] == '\n' ||
-				line[length - 1] == '\r')) {
-			line[--length] = '\0';
-		}
-		if (line[0] == '\0') {
-			continue;
-		}
-		char *fields[8] = {0};
-		int count = 0;
-		char *cursor = line;
-		while (count < 8) {
-			fields[count++] = cursor;
-			char *tab = strchr(cursor, '\t');
-			if (tab == NULL) {
-				break;
-			}
-			*tab = '\0';
-			cursor = tab + 1;
-		}
-		if (count < 7) {
-			continue;
-		}
-		struct app_entry *entry = &mgr->entries[mgr->count++];
-		copy_field(entry->id, sizeof(entry->id), fields[0]);
-		copy_field(entry->name, sizeof(entry->name), fields[1]);
-		copy_field(entry->package, sizeof(entry->package), fields[2]);
-		copy_field(entry->version, sizeof(entry->version), fields[3]);
-		entry->installed = atoi(fields[4]) != 0;
-		copy_field(entry->comment, sizeof(entry->comment), fields[5]);
-		copy_field(entry->category, sizeof(entry->category), fields[6]);
-	}
-	int code = pclose(pipe);
-	if (code != 0) {
-		snprintf(mgr->error, sizeof(mgr->error),
-			"软件包服务未运行，应用清单暂不可用");
-	}
-	if (mgr->count == 0 && mgr->error[0] == '\0') {
-		snprintf(mgr->error, sizeof(mgr->error), "应用清单为空");
-	}
+	kx_appmgr_list_load(&mgr->catalog);
 }
 
-static struct app_entry *focused_entry(struct kx_appmgr *mgr) {
-	int slot = mgr->page * ROWS + mgr->focus;
+static const struct kx_app_entry *focused_entry(struct kx_appmgr *mgr) {
+	int slot = mgr->page * KX_APPMGR_ROWS + mgr->focus;
 	if (mgr->focus < 0 || slot < 0 || slot >= mgr->shown_count) {
 		return NULL;
 	}
 	int index = mgr->shown[slot];
-	if (index < 0 || index >= mgr->count) {
+	if (index < 0 || index >= mgr->catalog.count) {
 		return NULL;
 	}
-	return &mgr->entries[index];
+	return &mgr->catalog.entries[index];
 }
 
 static void close_confirm(struct kx_appmgr *mgr) {
@@ -204,7 +90,7 @@ static void close_confirm(struct kx_appmgr *mgr) {
 }
 
 static void open_confirm(struct kx_appmgr *mgr) {
-	struct app_entry *entry = focused_entry(mgr);
+	const struct kx_app_entry *entry = focused_entry(mgr);
 	if (entry == NULL) {
 		return;
 	}
@@ -224,32 +110,12 @@ static void open_confirm(struct kx_appmgr *mgr) {
 	lv_obj_remove_flag(mgr->confirm, LV_OBJ_FLAG_HIDDEN);
 }
 
-static bool safe_package(const char *package) {
-	if (package == NULL || *package == '\0' || strlen(package) > 63) {
-		return false;
-	}
-	for (const unsigned char *cursor = (const unsigned char *)package;
-			*cursor != '\0'; cursor++) {
-		if (!((*cursor >= 'a' && *cursor <= 'z') ||
-				(*cursor >= 'A' && *cursor <= 'Z') ||
-				(*cursor >= '0' && *cursor <= '9') ||
-				*cursor == '@' || *cursor == '.' || *cursor == '_' ||
-				*cursor == '+' || *cursor == '-')) {
-			return false;
-		}
-	}
-	return true;
-}
-
 static void begin_action(struct kx_appmgr *mgr) {
-	struct app_entry *entry = focused_entry(mgr);
-	if (entry == NULL || !safe_package(entry->package)) {
+	const struct kx_app_entry *entry = focused_entry(mgr);
+	if (entry == NULL || !kx_appmgr_submit(entry->package,
+			mgr->confirm_remove)) {
 		return;
 	}
-	char command[256];
-	snprintf(command, sizeof(command), "keynux-pkg --no-wait %s %s",
-		mgr->confirm_remove ? "remove" : "install", entry->package);
-	kx_spawn(command);
 	mgr->busy = true;
 	mgr->busy_since = now_ms();
 	snprintf(mgr->message, sizeof(mgr->message), "%s %s",
@@ -377,7 +243,7 @@ void kx_ui_appmgr_build(struct kx_ui *ui) {
 	lv_obj_set_style_pad_row(mgr->list, ui->hd ? 8 : 5, 0);
 	lv_obj_remove_flag(mgr->list, LV_OBJ_FLAG_SCROLLABLE);
 
-	for (int slot = 0; slot < ROWS; slot++) {
+	for (int slot = 0; slot < KX_APPMGR_ROWS; slot++) {
 		build_row(mgr, slot);
 	}
 
@@ -475,33 +341,34 @@ void kx_ui_appmgr_update(struct kx_ui *ui) {
 		return;
 	}
 	mgr->shown_count = 0;
-	for (int i = 0; i < mgr->count; i++) {
-		if (mgr->installed_only && !mgr->entries[i].installed) {
+	for (int i = 0; i < mgr->catalog.count; i++) {
+		if (mgr->installed_only && !mgr->catalog.entries[i].installed) {
 			continue;
 		}
 		mgr->shown[mgr->shown_count++] = i;
 	}
-	int pages = (mgr->shown_count + ROWS - 1) / ROWS;
+	int pages = (mgr->shown_count + KX_APPMGR_ROWS - 1) / KX_APPMGR_ROWS;
 	if (pages < 1) pages = 1;
 	if (mgr->page >= pages) mgr->page = pages - 1;
 	if (mgr->page < 0) mgr->page = 0;
-	int page_start = mgr->page * ROWS;
+	int page_start = mgr->page * KX_APPMGR_ROWS;
 	int page_count = mgr->shown_count - page_start;
-	if (page_count > ROWS) page_count = ROWS;
+	if (page_count > KX_APPMGR_ROWS) page_count = KX_APPMGR_ROWS;
 	if (page_count < 0) page_count = 0;
 	if (mgr->focus >= page_count) {
 		mgr->focus = page_count > 0 ? page_count - 1 : 0;
 	}
 	if (mgr->focus < 0) mgr->focus = 0;
 
-	for (int slot = 0; slot < ROWS; slot++) {
-		int index = mgr->page * ROWS + slot;
+	for (int slot = 0; slot < KX_APPMGR_ROWS; slot++) {
+		int index = mgr->page * KX_APPMGR_ROWS + slot;
 		if (index >= mgr->shown_count) {
 			lv_obj_add_flag(mgr->rows[slot], LV_OBJ_FLAG_HIDDEN);
 			continue;
 		}
 		lv_obj_remove_flag(mgr->rows[slot], LV_OBJ_FLAG_HIDDEN);
-		struct app_entry *entry = &mgr->entries[mgr->shown[index]];
+		const struct kx_app_entry *entry =
+			&mgr->catalog.entries[mgr->shown[index]];
 		lv_label_set_text(mgr->names[slot], entry->name);
 		char subtitle[192];
 		if (entry->installed && entry->version[0] != '\0') {
@@ -524,9 +391,9 @@ void kx_ui_appmgr_update(struct kx_ui *ui) {
 	lv_label_set_text_fmt(mgr->hint, "%d 个应用 · 第 %d/%d 页",
 		mgr->shown_count, mgr->page + 1, pages);
 	lv_label_set_text(mgr->status,
-		mgr->error[0] != '\0' ? mgr->error : mgr->message);
+		mgr->catalog.error[0] != '\0' ? mgr->catalog.error : mgr->message);
 	lv_obj_set_style_text_color(mgr->status,
-		lv_color_hex(mgr->error[0] != '\0' ? COLOR_WARN : COLOR_MUTED), 0);
+		lv_color_hex(mgr->catalog.error[0] != '\0' ? COLOR_WARN : COLOR_MUTED), 0);
 	lv_label_set_text_fmt(mgr->footer,
 		"A 安装/卸载  X 刷新  Y %s  B 返回",
 		mgr->installed_only ? "全部" : "已安装");
@@ -556,7 +423,7 @@ void kx_ui_appmgr_poll(struct kx_ui *ui) {
 	}
 	mgr->last_poll = now;
 	struct kx_pkg_status status;
-	read_status(&status);
+	kx_appmgr_read_status(&status);
 	if (status.state[0] == '\0') {
 		if (mgr->busy && now - mgr->busy_since > 5000) {
 			mgr->busy = false;
@@ -610,11 +477,11 @@ bool kx_ui_appmgr_key(struct kx_ui *ui, enum kx_btn button, bool pressed) {
 		kx_ui_toast(ui->server, "软件包任务仍在进行");
 		return true;
 	}
-	int pages = (mgr->shown_count + ROWS - 1) / ROWS;
+	int pages = (mgr->shown_count + KX_APPMGR_ROWS - 1) / KX_APPMGR_ROWS;
 	if (pages < 1) pages = 1;
-	int page_start = mgr->page * ROWS;
+	int page_start = mgr->page * KX_APPMGR_ROWS;
 	int page_count = mgr->shown_count - page_start;
-	if (page_count > ROWS) page_count = ROWS;
+	if (page_count > KX_APPMGR_ROWS) page_count = KX_APPMGR_ROWS;
 	if (page_count < 0) page_count = 0;
 	switch (button) {
 	case KX_BTN_UP:
@@ -622,8 +489,8 @@ bool kx_ui_appmgr_key(struct kx_ui *ui, enum kx_btn button, bool pressed) {
 			mgr->focus--;
 		} else if (mgr->page > 0) {
 			mgr->page--;
-			int previous = mgr->shown_count - mgr->page * ROWS;
-			mgr->focus = previous < ROWS ? previous - 1 : ROWS - 1;
+			int previous = mgr->shown_count - mgr->page * KX_APPMGR_ROWS;
+			mgr->focus = previous < KX_APPMGR_ROWS ? previous - 1 : KX_APPMGR_ROWS - 1;
 			if (mgr->focus < 0) mgr->focus = 0;
 		}
 		break;
@@ -657,7 +524,7 @@ bool kx_ui_appmgr_key(struct kx_ui *ui, enum kx_btn button, bool pressed) {
 		open_confirm(mgr);
 		break;
 	case KX_BTN_X:
-		mgr->error[0] = '\0';
+		mgr->catalog.error[0] = '\0';
 		load_apps(mgr);
 		break;
 	case KX_BTN_Y:
@@ -700,7 +567,7 @@ void kx_ui_appmgr_show(struct kx_server *server, bool open,
 			ui->appmgr->confirm_open = false;
 			ui->appmgr->page = 0;
 			ui->appmgr->focus = 0;
-			ui->appmgr->error[0] = '\0';
+			ui->appmgr->catalog.error[0] = '\0';
 			load_apps(ui->appmgr);
 			if (ui->pointer != NULL && ui->appmgr->group != NULL) {
 				lv_indev_set_group(ui->pointer, ui->appmgr->group);
@@ -728,13 +595,9 @@ void kx_ui_appmgr_show(struct kx_server *server, bool open,
 
 bool kx_ui_appmgr_action(struct kx_server *server, const char *package,
 		bool remove) {
-	if (!safe_package(package)) {
+	if (!kx_appmgr_submit(package, remove)) {
 		return false;
 	}
-	char command[256];
-	snprintf(command, sizeof(command), "keynux-pkg --no-wait %s %s",
-		remove ? "remove" : "install", package);
-	kx_spawn(command);
 	struct kx_ui *ui = server->focused_output != NULL
 		? server->focused_output->ui : NULL;
 	if (ui != NULL && ui->appmgr != NULL) {
@@ -767,7 +630,7 @@ void kx_ui_get_appmgr_state(struct kx_server *server,
 	state->focus = ui->appmgr->focus;
 	state->count = ui->appmgr->shown_count;
 	state->page = ui->appmgr->page;
-	int pages = (ui->appmgr->shown_count + ROWS - 1) / ROWS;
+	int pages = (ui->appmgr->shown_count + KX_APPMGR_ROWS - 1) / KX_APPMGR_ROWS;
 	state->pages = pages > 0 ? pages : 1;
 	state->busy = ui->appmgr->busy;
 	state->installed_only = ui->appmgr->installed_only;
