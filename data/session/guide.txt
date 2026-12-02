@@ -56,16 +56,22 @@ Keynux 操作指引
   启动器“设置”   调整布局、缩放、指针参数与按键交换，修改自动保存
 
 四、常用命令
+  keynux                 查看版本、机型、网络、电量、服务与更新总览
+  keynux doctor          检查平台、启动、更新与运行条件
+  keynux apps            应用与软件包
+  keynux services        网络服务
+  keynux update          系统更新
+  keynux open settings   打开设置中心
+  keynux state           查看桌面状态
+  keynux guide           打开本指引
+
+  底层命令仍可直接使用：
   keynuxctl state
-  keynuxctl settings.open
-  keynuxctl settings.close
-  keynuxctl game.enter
-  keynuxctl game.exit
-  keynuxctl launcher.games
-  keynuxctl launcher.apps
-  keynuxctl view.launch "foot -F"
   keynux-net status
   keynux-bt status
+  keynux-pkg apps
+  keynux-service list
+  keynux-update status
 
 五、验证游戏直通
   keynuxctl state 中应出现：
@@ -103,13 +109,14 @@ Keynux 操作指引
     调试时可用 KEYNUX_DEVICE=<机型 id> 指定机型。
 
   更新：
-    keynux-update status
-    keynux-update check /path/to/bundle
-    sudo keynux-update apply --dry-run /path/to/bundle
-    sudo keynux-update apply --yes /path/to/bundle
-    sudo keynux-update rollback
-    keynux-boot status
-    keynux-boot verify --strict
+    keynux update status
+    keynux update check /path/to/bundle
+    sudo keynux update apply --dry-run /path/to/bundle
+    sudo keynux update apply --yes /path/to/bundle
+    sudo keynux update rollback
+    keynux doctor
+    keynux boot status
+    keynux boot verify --strict
 
   p1 启动分区在运行时挂载到 /boot，内核、设备树与 extlinux.conf 由 keynux-boot
   事务化更新。更新中断时，keynux-boot-recover 在下次开机恢复上一代启动文件与模块；

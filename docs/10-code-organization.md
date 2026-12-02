@@ -16,6 +16,7 @@ src/
   ipc/                Unix 套接字服务与 keynuxctl
 include/keynux/       按领域拆分的公共接口
 data/session/         会话脚本、应用画像、应用专用配置、systemd 单元
+data/cli/             产品命令行入口、状态汇总、运行诊断与桌面项
 data/swap/            zram 与磁盘交换脚本、配置、sysctl 与 systemd 单元
 data/apps/            应用清单（.app）
 data/pkg/             软件包服务 systemd 单元
@@ -79,6 +80,18 @@ flowchart TD
     BOOT --> PLATFORM["/usr/share/keynux/platforms<br/>当前平台描述"]
     BOOT --> MODULES["/usr/lib/modules<br/>内核模块快照"]
     BOOTRECOVER[keynux-boot-recover<br/>开机恢复] --> BOOT
+    CLI[keynux<br/>产品命令行入口] --> STATUS[status / about / doctor]
+    CLI --> APPS[apps]
+    CLI --> SERVICES[services]
+    CLI --> NET[network]
+    CLI --> BT[bluetooth]
+    CLI --> UPDATE
+    CLI --> BOOT
+    CLI --> CTL[keynuxctl]
+    CLI --> GUIDE[keynux-guide]
+    STATUS --> PLATFORM
+    STATUS --> BOOTFS
+    STATUS --> SYSFS["/sys 与 /proc<br/>电池、网络、桌面状态"]
     UI --> OUT
     UI --> LIB
 ```
@@ -88,6 +101,8 @@ flowchart TD
 `src/core/app.c` 是唯一装配点，按 `seat → xdg → layer` 的顺序注册监听器；后端信号统一由装配点连接。
 
 启动链路位于 `data/boot/`，不参与 Meson 构建。`device-profile.sh` 是镜像脚本与运行时共用的字段解析库，先读机型描述，再按 `platform` 到平台目录解析厂商目录等平台字段；`keynux-boot` 只处理 `/boot` 与模块快照，不读取更新清单，也不调用 pacman。`keynux-update` 在安装前后调用它，包安装、签名校验和版本状态仍由更新器负责。这样启动布局的知识集中在一处，镜像装配和 OTA 使用同一套校验。
+
+产品入口位于 `data/cli/`，同样以 shell 脚本交付。`keynux` 只负责解析子命令与调用底层工具；`lib/common.sh` 保存路径约定与系统事实读取，`lib/status.sh` 负责总览与机器可读输出，`lib/doctor.sh` 负责只读诊断。入口不直接执行 pacman、systemctl 或启动事务，权限边界与底层工具保持一致。
 
 ## 命名约定
 

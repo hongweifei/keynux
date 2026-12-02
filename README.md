@@ -13,6 +13,7 @@
 | 会话与启动器 | 已实现 | 环境注入、8 个首批应用画像、统一 `keynux-launch` 包装与 systemd 单元 |
 | 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
+| 产品化入口 | 已实现 | `keynux` 统一状态、诊断与组件子命令，启动器提供“系统”桌面项；`keynux doctor` 检查平台、启动、更新与运行条件 |
 | 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、8 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
@@ -41,6 +42,7 @@
 13. **内存交换**：`keynux-swap.service` 在图形会话前启用 zram 与低优先级交换文件；zram 按内存比例分配并使用 zstd，交换文件仅在 zram 用尽后承担换出。
 14. **网络服务管理**：`data/network/services.conf` 登记首批网络服务，`keynux-service` 查询状态并通过 `sudo -n systemctl` 启停与设置开机自启；设置中心第 9 行提供图形入口，只操作登记表内的单元。
 15. **系统包拆分**：`keynux-system` 作为元包，启动、网络、服务、电源、交换、更新与机型描述分别由职责更窄的包提供；组件包替换旧单体包，镜像构建与离线更新清单按拆包后的顺序处理。
+16. **产品化入口**：`keynux` 把版本、机型、平台、网络、电量、存储、服务、更新与桌面状态汇总为一页总览，`keynux doctor` 给出可执行的检查结论；底层能力仍由各自命令负责。入口不复制系统更新的签名校验与软件包服务的事务逻辑，只做分派与展示。启动器通过 `keynux.desktop` 提供“系统”入口，SSH 会话使用同一套命令。
 
 ## 目录结构
 
@@ -54,6 +56,7 @@ src/                合成器与 keynuxctl（C11 + wlroots 0.20）
   ipc/              Unix 套接字服务与 keynuxctl
 include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、应用专用配置、systemd 单元
+data/cli/           产品命令行入口：总览、诊断与组件子命令
 data/network/       iwd、BlueZ、UHID 配置与网络服务登记表、keynux-service
 data/power/         logind 电源键策略与 polkit 规则
 data/swap/          zram 与磁盘交换配置、启动脚本与 systemd 单元
@@ -89,6 +92,15 @@ WAYLAND_DISPLAY=wayland-0 foot &
 
 `keynuxctl` 提供 `state`、`tab.next`、`tab.close`、`launcher.toggle`、`launcher.games`、`launcher.apps`、`settings.open`、`settings.close`、`apps.open`、`apps.close`、`apps.reload`、`apps.install`、`apps.remove`、`apps.state`、`services.open`、`services.close`、`services.reload`、`services.state`、`services.start`、`services.stop`、`services.enable`、`services.disable`、`power.open`、`power.close`、`power.suspend`、`power.reboot`、`power.off`、`kb.toggle`、`zoom.toggle`、`layout.set`、`view.launch`、`session.quit` 等命令，详见 `docs/03-window-model.md`、`docs/14-power.md`、`docs/15-package-and-apps.md` 与 `docs/18-network-services.md`。
 
+产品入口：
+
+```sh
+./data/cli/keynux status        # 版本、机型、平台、网络、电量、存储、服务与桌面状态
+./data/cli/keynux doctor        # 平台、启动、更新与运行条件检查
+./data/cli/keynux apps list     # 应用清单
+./data/cli/keynux open settings # 打开设置中心
+```
+
 ## 测试
 
 ```sh
@@ -100,6 +112,9 @@ WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 
 # 应用画像：清单覆盖、画像语法、启动包装、专用配置
 sh tests/app-profiles.sh
+
+# 产品入口：总览字段、诊断分支、子命令转发与退出码
+sh tests/cli.sh
 
 # 内存交换：zram、交换文件、服务依赖与打包声明
 sh tests/swap.sh
@@ -175,6 +190,7 @@ sh tests/image-build.sh
 | `docs/16-app-adaptation.md` | 应用启动链、画像、mpv/htop 专用配置、小屏与输入边界 |
 | `docs/17-swap.md` | zram 与磁盘交换的默认值、服务链路、配置与验收 |
 | `docs/18-network-services.md` | 网络服务登记表、SSH 默认策略、权限边界、命令行与图形界面 |
+| `docs/19-cli.md` | 产品命令行入口、总览字段、诊断规则、路径覆盖与打包 |
 
 ## 已知边界
 

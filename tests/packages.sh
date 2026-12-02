@@ -21,6 +21,8 @@ for pkg in keynux-network keynux-services keynux-power keynux-swap \
 done
 check "包定义 keynux-boot" \
 	"$(grep -c '^pkgname=keynux-boot$' "$PKGS/keynux-boot/PKGBUILD" || true)" "1"
+check "包定义 keynux-cli" \
+	"$(grep -c '^pkgname=keynux-cli$' "$PKGS/keynux-cli/PKGBUILD" || true)" "1"
 check "更新包依赖启动包" \
 	"$(grep -c "'keynux-boot'" "$PKGS/keynux-update/PKGBUILD" || true)" "1"
 
@@ -32,6 +34,7 @@ check "元包依赖电源包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-pow
 check "元包依赖交换包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-swap'" || true)" "1"
 check "元包依赖更新包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-update'" || true)" "1"
 check "元包依赖机型包" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-devices'" || true)" "1"
+check "元包依赖产品入口" "$(printf '%s\n' "$DEPENDS" | grep -c "'keynux-cli'" || true)" "1"
 check "元包不再安装网络文件" "$(grep -c 'data/network/keynux-net' "$SYSTEM" || true)" "0"
 check "元包不再安装交换文件" "$(grep -c 'data/swap/keynux-swap' "$SYSTEM" || true)" "0"
 check "元包不含旧安装脚本" "$([ -e "$PKGS/keynux-system/keynux-system.install" ] && echo yes || echo no)" "no"
@@ -46,23 +49,34 @@ check "启动包安装字段库" "$(grep -c 'data/boot/device-profile.sh' "$PKGS
 check "启动包安装恢复单元" "$(grep -c 'keynux-boot-recover.service' "$PKGS/keynux-boot/PKGBUILD" || true)" "2"
 check "机型包安装设备描述" "$(grep -c 'data/devices' "$PKGS/keynux-devices/PKGBUILD" || true)" "1"
 check "机型包安装平台描述" "$(grep -c 'data/platforms' "$PKGS/keynux-devices/PKGBUILD" || true)" "1"
+check "产品入口安装主命令" "$(grep -c 'data/cli/keynux"' "$PKGS/keynux-cli/PKGBUILD" || true)" "1"
+check "产品入口安装公共层" "$(grep -c 'data/cli/lib/common.sh' "$PKGS/keynux-cli/PKGBUILD" || true)" "1"
+check "产品入口安装状态层" "$(grep -c 'data/cli/lib/status.sh' "$PKGS/keynux-cli/PKGBUILD" || true)" "1"
+check "产品入口安装诊断层" "$(grep -c 'data/cli/lib/doctor.sh' "$PKGS/keynux-cli/PKGBUILD" || true)" "1"
+check "产品入口安装桌面项" "$(grep -c 'keynux.desktop' "$PKGS/keynux-cli/PKGBUILD" || true)" "2"
 check "启动包依赖机型包" \
 	"$(grep -c "depends=('coreutils' 'util-linux' 'keynux-devices')" "$PKGS/keynux-boot/PKGBUILD" || true)" "1"
 
 check "镜像构建顺序" \
-	"$(grep -c 'keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-system' "$ROOT/image/build-image.sh" || true)" "1"
+	"$(grep -c 'keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-cli keynux-system' "$ROOT/image/build-image.sh" || true)" "1"
 check "元包登记启动包" \
 	"$(grep -c "'keynux-boot'" "$SYSTEM" || true)" "2"
+check "元包登记产品入口" \
+	"$(grep -c "'keynux-cli'" "$SYSTEM" || true)" "2"
 check "更新清单包含网络包" \
 	"$(grep -c '^package = keynux-network ' "$ROOT/data/update/manifest.example" || true)" "1"
 check "更新清单包含启动包" \
 	"$(grep -c '^package = keynux-boot ' "$ROOT/data/update/manifest.example" || true)" "1"
 check "更新清单包含元包" \
 	"$(grep -c '^package = keynux-system ' "$ROOT/data/update/manifest.example" || true)" "1"
+check "更新清单包含产品入口" \
+	"$(grep -c '^package = keynux-cli ' "$ROOT/data/update/manifest.example" || true)" "1"
 check "状态查询包含网络包" \
 	"$(grep -c 'keynux-network' "$ROOT/data/update/keynux-update" || true)" "1"
 check "状态查询包含启动包" \
 	"$(grep -c 'keynux-boot' "$ROOT/data/update/keynux-update" || true)" "2"
+check "状态查询包含产品入口" \
+	"$(grep -c 'keynux-cli' "$ROOT/data/update/keynux-update" || true)" "1"
 
 printf '\n通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

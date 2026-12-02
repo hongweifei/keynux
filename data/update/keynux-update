@@ -467,7 +467,7 @@ cmd_status() {
 	if command -v "$PACMAN" >/dev/null 2>&1; then
 		"$PACMAN" -Q keynux-wm keynux-session keynux-devices keynux-network \
 			keynux-services keynux-power keynux-swap keynux-update \
-			keynux-boot keynux-system keynux-meta 2>/dev/null || true
+			keynux-boot keynux-cli keynux-system keynux-meta 2>/dev/null || true
 	fi
 	if [ -x "$BOOT_MANAGER" ]; then
 		"$BOOT_MANAGER" status 2>/dev/null || warn "启动分区状态不可读"

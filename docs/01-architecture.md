@@ -64,6 +64,7 @@ flowchart TB
 | 进程 | 生命周期 | 职责 |
 | --- | --- | --- |
 | `keynux-wm` | 会话主进程 | 合成、输入、标签管理、LVGL 桌面 UI、IPC 服务 |
+| `keynux` | 一次性 | 产品总览、运行诊断与组件子命令分派 |
 | `keynuxctl` | 一次性 | 向合成器发送控制指令，供脚本与调试使用 |
 | `wvkbd` | 按需启动 | 屏幕键盘，经 `zwp_virtual_keyboard_v1` 注入按键 |
 | `fcitx5` | 随会话启动 | 中文输入法，经 `zwp_input_method_v2` 接收状态并提交文本 |

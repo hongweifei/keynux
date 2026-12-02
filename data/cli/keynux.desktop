@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=系统
+Name[zh_CN]=系统
+Comment=产品状态、系统更新与运行诊断
+Comment[zh_CN]=产品状态、系统更新与运行诊断
+Exec=keynux
+Terminal=true
+Icon=utilities-system-monitor
+Categories=System;
+Keywords=keynux;status;update;doctor;

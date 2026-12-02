@@ -1,0 +1,219 @@
+#!/bin/sh
+# keynux：Keynux 发行版的产品命令行入口。
+# 总览、诊断与统一子命令都从这里进入，底层工具保持各自职责。
+set -eu
+
+LIB_DIR=${KEYNUX_LIB_DIR:-/usr/lib/keynux/cli}
+if [ ! -r "$LIB_DIR/common.sh" ]; then
+	SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+	LIB_DIR=$SELF_DIR/lib
+fi
+
+# shellcheck disable=SC1091
+. "$LIB_DIR/common.sh"
+# shellcheck disable=SC1091
+. "$LIB_DIR/status.sh"
+# shellcheck disable=SC1091
+. "$LIB_DIR/doctor.sh"
+
+usage() {
+	cat <<'EOF'
+用法：keynux [--plain] <命令> [参数]
+
+命令：
+  status                显示产品总览；--plain 输出制表符分隔字段
+  about                 显示版本、平台、机型、内核与存储
+  version               只输出版本号
+  doctor                检查平台、启动、更新、空间与运行环境
+  apps [命令]           应用与软件包：list、search、install、remove、refresh
+  services [命令]       网络服务：list、start、stop、enable、disable
+  network [命令]        无线网络：status、scan、connect、disconnect
+  bluetooth [命令]      蓝牙：status、scan、pair、connect、list
+  update [命令]         系统更新：status、check、apply、rollback
+  boot [命令]           启动分区：status、verify、rollback、recover
+  open <页面>           打开桌面页面：settings、apps、services、launcher、power
+  state                 输出桌面会话状态 JSON
+  power <动作>          电源动作：suspend、reboot、off
+  guide                 打开操作指引
+
+示例：
+  keynux
+  keynux status --plain
+  keynux apps install firefox
+  keynux update check /var/lib/keynux/bundles/0.4.1
+  keynux open settings
+EOF
+}
+
+die() {
+	printf '错误：%s\n' "$*" >&2
+	exit 2
+}
+
+require_command() {
+	command -v "$1" >/dev/null 2>&1 ||
+		die "命令 $1 未安装，请检查 Keynux 组件包"
+}
+
+delegate() {
+	require_command "$1"
+	exec "$@"
+}
+
+open_page() {
+	[ "$#" -ge 1 ] || die "open 需要页面名称"
+	require_command keynuxctl
+	case "$1" in
+	settings) exec keynuxctl settings.open ;;
+	apps) exec keynuxctl apps.open ;;
+	services) exec keynuxctl services.open ;;
+	launcher) exec keynuxctl launcher.toggle ;;
+	power) exec keynuxctl power.open ;;
+	*) die "未知页面：$1" ;;
+	esac
+}
+
+power_action() {
+	[ "$#" -ge 1 ] || die "power 需要动作：suspend、reboot、off"
+	require_command keynuxctl
+	case "$1" in
+	suspend) exec keynuxctl power.suspend ;;
+	reboot) exec keynuxctl power.reboot ;;
+	off) exec keynuxctl power.off ;;
+	*) die "未知电源动作：$1" ;;
+	esac
+}
+
+apps_command() {
+	require_command keynux-pkg
+	plain_option=
+	if [ "${1:-}" = "--plain" ]; then
+		plain_option=--plain
+		shift
+	fi
+	if [ "$#" -eq 0 ]; then
+		exec keynux-pkg $plain_option apps
+	fi
+	case "$1" in
+	list) shift; exec keynux-pkg $plain_option apps "$@" ;;
+	search|install|remove|refresh|status|installed|log)
+		exec keynux-pkg $plain_option "$@" ;;
+	*) die "未知应用命令：$1" ;;
+	esac
+}
+
+services_command() {
+	require_command keynux-service
+	if [ "$#" -eq 0 ]; then
+		exec keynux-service list
+	fi
+	exec keynux-service "$@"
+}
+
+network_command() {
+	require_command keynux-net
+	if [ "$#" -eq 0 ]; then
+		exec keynux-net status
+	fi
+	exec keynux-net "$@"
+}
+
+bluetooth_command() {
+	require_command keynux-bt
+	if [ "$#" -eq 0 ]; then
+		exec keynux-bt status
+	fi
+	exec keynux-bt "$@"
+}
+
+update_command() {
+	require_command keynux-update
+	if [ "$#" -eq 0 ]; then
+		exec keynux-update status
+	fi
+	exec keynux-update "$@"
+}
+
+boot_command() {
+	require_command keynux-boot
+	if [ "$#" -eq 0 ]; then
+		exec keynux-boot status
+	fi
+	exec keynux-boot "$@"
+}
+
+case "${1:-}" in
+--version|-V)
+	value=$(kx_version 2>/dev/null) || value=
+	[ -n "$value" ] || value=未知
+	printf '%s\n' "$value"
+	exit 0
+	;;
+esac
+
+PLAIN=0
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	--plain) PLAIN=1; shift ;;
+	--help|-h) usage; exit 0 ;;
+	--) shift; break ;;
+	-*) die "未知选项：$1" ;;
+	*) break ;;
+	esac
+done
+
+if [ "$#" -eq 0 ]; then
+	if [ "$PLAIN" -eq 1 ]; then
+		kx_print_status_plain
+	else
+		kx_print_dashboard
+	fi
+	exit 0
+fi
+
+COMMAND=$1
+shift
+
+case "$COMMAND" in
+status)
+	if [ "${1:-}" = "--plain" ]; then
+		PLAIN=1
+	fi
+	if [ "$PLAIN" -eq 1 ]; then
+		kx_print_status_plain
+	else
+		kx_print_dashboard
+	fi
+	;;
+about) kx_print_about ;;
+version|--version|-V)
+	value=$(kx_version 2>/dev/null) || value=
+	[ -n "$value" ] || value=未知
+	printf '%s\n' "$value"
+	;;
+doctor)
+	if [ "${1:-}" = "--plain" ]; then
+		PLAIN=1
+	fi
+	if [ "$PLAIN" -eq 1 ]; then
+		KX_DOCTOR_PLAIN=1 kx_doctor
+	else
+		kx_doctor
+	fi
+	;;
+apps) apps_command "$@" ;;
+services) services_command "$@" ;;
+network) network_command "$@" ;;
+bluetooth) bluetooth_command "$@" ;;
+update) update_command "$@" ;;
+boot) boot_command "$@" ;;
+open) open_page "$@" ;;
+state) delegate keynuxctl state ;;
+power) power_action "$@" ;;
+guide) delegate keynux-guide ;;
+help) usage ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac

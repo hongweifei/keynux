@@ -1,0 +1,32 @@
+# 产品命令行入口：统一状态、诊断与各组件的用户入口。
+pkgname=keynux-cli
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux 产品命令行入口与运行诊断"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('keynux-devices')
+optdepends=('keynux-wm: 桌面状态与页面入口'
+            'keynux-session: 操作指引'
+            'keynux-boot: 平台字段解析与启动分区状态'
+            'keynux-update: 系统更新'
+            'keynux-network: 网络与蓝牙'
+            'keynux-services: 网络服务'
+            'keynux-pkg: 应用与软件包')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/cli/keynux" \
+    "$pkgdir/usr/bin/keynux"
+  install -d "$pkgdir/usr/lib/keynux/cli"
+  install -m644 "$KEYNUX_SRC/data/cli/lib/common.sh" \
+    "$pkgdir/usr/lib/keynux/cli/common.sh"
+  install -m644 "$KEYNUX_SRC/data/cli/lib/status.sh" \
+    "$pkgdir/usr/lib/keynux/cli/status.sh"
+  install -m644 "$KEYNUX_SRC/data/cli/lib/doctor.sh" \
+    "$pkgdir/usr/lib/keynux/cli/doctor.sh"
+  install -Dm644 "$KEYNUX_SRC/data/cli/keynux.desktop" \
+    "$pkgdir/usr/share/applications/keynux.desktop"
+}

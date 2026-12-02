@@ -47,6 +47,7 @@ sh tests/package-manager.sh   # 清单、安装、卸载、权限拒绝、并发
 sh tests/app-profiles.sh       # 画像覆盖、语法、启动注入与专用配置
 sh tests/swap.sh               # zram、交换文件、服务依赖与打包声明
 sh tests/packages.sh           # 系统包拆分、元包依赖、构建顺序与更新清单
+sh tests/cli.sh                # 产品入口总览、诊断分支、子命令转发与退出码
 sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本与 FDTDIR
 ```
 
@@ -56,7 +57,9 @@ sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本�
 
 `tests/device-profiles.sh` 验证 51 项：平台 id 与文件名一致、平台字段完整、分区与引导偏移为整数、卷标符合 FAT 限制、内核与面板源码目录存在；机型 id 唯一、必填字段完整、不包含平台字段、`platform` 可解析、厂商目录从平台继承、DTS 与面板固件存在、别名均为 DTB，以及四个机型的摇杆标记。
 
-`tests/packages.sh` 验证 42 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
+`tests/packages.sh` 验证 52 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-cli` 的入口与桌面项安装、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
+
+`tests/cli.sh` 验证 56 项：版本与 `status --plain` 字段、总览文本、关于信息、诊断的通过与失败分支、缺少公钥时的警告与退出码、空间不足与低电量判定、各子命令转发与选项保留、帮助、未知命令与桌面项。
 
 `tests/image-build.sh` 验证 39 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、平台 console 与卷标写入、启动分区严格校验、`/boot` 挂载配置、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本读取 `PLATFORM`、按平台装配设备树、输出 `keynux-<platform>.img`、不写死分区几何与卷标。
 

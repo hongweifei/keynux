@@ -190,7 +190,7 @@ stateDiagram-v2
 
 ## IPC 协议
 
-Unix 套接字路径 `$XDG_RUNTIME_DIR/keynux-$WAYLAND_DISPLAY.sock`，单请求单连接，请求与响应都是单行 JSON。
+Unix 套接字路径 `$XDG_RUNTIME_DIR/keynux-$WAYLAND_DISPLAY.sock`，单请求单连接，请求与响应都是单行 JSON。产品入口 `keynux open` 与 `keynux state` 只转发到这里的命令，不新增协议。
 
 | 命令 | 参数 | 响应 |
 | --- | --- | --- |
