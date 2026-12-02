@@ -1,6 +1,6 @@
 # 产品命令行入口
 
-`keynux` 是 Keynux 的用户入口。它把分散在 `keynuxctl`、`keynux-pkg`、`keynux-service`、`keynux-net`、`keynux-tailnet`、`keynux-bt`、`keynux-update` 与 `keynux-boot` 的能力收拢到一套命令与一套状态视图，用户不需要记住每个组件的命令名与参数顺序。
+`keynux` 是 Keynux 的用户入口。它把分散在 `keynuxctl`、`keynux-pkg`、`keynux-service`、`keynux-net`、`keynux-easytier`、`keynux-bt`、`keynux-update` 与 `keynux-boot` 的能力收拢到一套命令与一套状态视图，用户不需要记住每个组件的命令名与参数顺序。
 
 ## 入口结构
 
@@ -11,7 +11,7 @@ flowchart LR
     CLI --> APPS[keynux-pkg]
     CLI --> SERVICE[keynux-service]
     CLI --> NET[keynux-net]
-    CLI --> TAILNET[keynux-tailnet]
+    CLI --> EASYTIER[keynux-easytier]
     CLI --> BT[keynux-bt]
     CLI --> UPDATE[keynux-update]
     CLI --> BOOT[keynux-boot]
@@ -37,6 +37,7 @@ flowchart LR
 | `keynux services ...` | 网络服务；无参数时列出登记表 |
 | `keynux network ...` | 无线网络；无参数时查询状态 |
 | `keynux tailnet ...` | 异地组网；无参数时查询 Tailscale 状态，`up`、`down`、`ip`、`enable` 转发到 `keynux-tailnet` |
+| `keynux easytier ...` | 异地组网；无参数时查询 EasyTier 状态，`config`、`up`、`down`、`ip`、`enable` 转发到 `keynux-easytier` |
 | `keynux bluetooth ...` | 蓝牙；无参数时查询状态 |
 | `keynux update ...` | 系统更新；无参数时查询当前版本与最近更新 |
 | `keynux boot ...` | 启动分区；无参数时查询事务状态 |
@@ -72,7 +73,7 @@ network	WLAN 已连接：Keynux
 bluetooth	BT 1
 battery	86%（充电中）
 storage	976.6 MiB / 781 MiB 可用
-services	1 项运行 / 5 项登记
+services	1 项运行 / 6 项登记
 update	最近更新 0.4.0
 desktop	2 个窗口 · 标签布局
 ```

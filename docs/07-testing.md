@@ -19,23 +19,23 @@ ninja -C build
 
 sh -n data/session/keynux-session data/session/keynux-launch \
       data/swap/keynux-swap data/swap/swap.conf \
-      data/update/keynux-update data/boot/keynux-boot data/network/keynux-tailnet \
+      data/update/keynux-update data/boot/keynux-boot data/network/keynux-tailnet data/network/keynux-easytier \
       data/boot/device-profile.sh tests/smoke.sh tests/device-profiles.sh \
       tests/boot.sh tests/update-check.sh tests/update-apply.sh \
       tests/package-manager.sh tests/app-profiles.sh tests/swap.sh \
-      tests/services.sh tests/tailnet.sh \
+      tests/services.sh tests/tailnet.sh tests/easytier.sh \
       tests/packages.sh tests/image-build.sh tests/code-layout.sh \
       image/device-profile.sh image/boot-files.sh
 bash -n image/build-image.sh
 shellcheck data/session/keynux-session data/session/keynux-launch \
            data/swap/keynux-swap data/update/keynux-update \
            data/boot/keynux-boot data/boot/device-profile.sh image/build-image.sh \
-           data/network/keynux-tailnet \
+           data/network/keynux-tailnet data/network/keynux-easytier \
            image/device-profile.sh image/boot-files.sh \
            tests/smoke.sh tests/device-profiles.sh tests/boot.sh \
            tests/update-check.sh tests/update-apply.sh \
            tests/package-manager.sh tests/app-profiles.sh tests/swap.sh \
-           tests/services.sh tests/tailnet.sh \
+           tests/services.sh tests/tailnet.sh tests/easytier.sh \
            tests/packages.sh tests/image-build.sh tests/code-layout.sh
 ```
 
@@ -52,7 +52,8 @@ sh tests/swap.sh               # zram、交换文件、服务依赖与打包声�
 sh tests/packages.sh           # 系统包拆分、元包依赖、构建顺序与更新清单
 sh tests/cli.sh                # 产品入口总览、诊断分支、子命令转发与退出码
 sh tests/services.sh           # 网络服务登记、状态、启停与编号校验
-sh tests/tailnet.sh            # 异地组网服务、登录、地址与断开
+sh tests/tailnet.sh             # Tailscale 登录、服务、地址与断开
+sh tests/easytier.sh            # EasyTier 配置、服务、地址与断开
 sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本与 FDTDIR
 sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共设施与源码登记
 ```
@@ -63,13 +64,15 @@ sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共�
 
 `tests/device-profiles.sh` 验证 51 项：平台 id 与文件名一致、平台字段完整、分区与引导偏移为整数、卷标符合 FAT 限制、内核与面板源码目录存在；机型 id 唯一、必填字段完整、不包含平台字段、`platform` 可解析、厂商目录从平台继承、DTS 与面板固件存在、别名均为 DTB，以及四个机型的摇杆标记。
 
-`tests/packages.sh` 验证 54 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-cli` 的入口与桌面项安装、`keynux-network` 的 Tailscale 命令与桌面项、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
+`tests/packages.sh` 验证 63 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-cli` 的入口与桌面项安装、`keynux-network` 的 Tailscale 与 EasyTier 命令、服务单元与桌面项、`easytier` 包与镜像预编译包支持、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序、更新清单与状态查询。
 
-`tests/cli.sh` 验证 58 项：版本与 `status --plain` 字段、总览文本、关于信息、诊断的通过与失败分支、缺少公钥时的警告与退出码、空间不足与低电量判定、各子命令转发与选项保留、`tailnet` 默认状态与登录转发、帮助、未知命令与桌面项。
+`tests/cli.sh` 验证 60 项：版本与 `status --plain` 字段、总览文本、关于信息、诊断的通过与失败分支、缺少公钥时的警告与退出码、空间不足与低电量判定、各子命令转发与选项保留、`tailnet` 默认状态与登录转发、`easytier` 默认状态与配置转发、帮助、未知命令与桌面项。
 
-`tests/services.sh` 验证 15 项：登记表解析、五项服务状态、启停、开机自启、未安装服务与非法编号。
+`tests/services.sh` 验证 16 项：登记表解析、六项服务状态、启停、开机自启、未安装服务与非法编号。
 
 `tests/tailnet.sh` 验证 10 项：未运行提示、`up` 启动服务并传递认证密钥、登录地址查询、`ip`、`down` 保留登录状态、`enable` 自启、无密钥二维码授权与未知命令。
+
+`tests/easytier.sh` 验证 14 项：未配置提示、配置写入与权限、EasyTier 配置校验、服务重启、等待地址、地址查询、停止、开机自启、非法节点地址与未知命令。
 
 `tests/image-build.sh` 验证 39 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、平台 console 与卷标写入、启动分区严格校验、`/boot` 挂载配置、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本读取 `PLATFORM`、按平台装配设备树、输出 `keynux-<platform>.img`、不写死分区几何与卷标。
 
@@ -103,7 +106,7 @@ WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 | 启动器 | 打开与关闭后合成器存活、标签数不变、方向键移动焦点 |
 | 设置中心 | 打开成功；切换并恢复布局；调整指针死区并写入用户配置；B 返回启动器 |
 | 应用管理 | 打开成功；初始焦点落在首项；B 返回启动器；关闭后启动器可见；设置第 8 行进入并返回设置中心 |
-| 网络服务 | 设置第 9 行打开；登记表 5 项；默认焦点 SSH；识别安装状态；刷新；返回设置中心与启动器 |
+| 网络服务 | 设置第 9 行打开；登记表 6 项；默认焦点 SSH；识别安装状态；刷新；返回设置中心与启动器 |
 | 电源 | 伪造 `BAT0` 与 `AC`；读取容量与放电状态；电源菜单开关与焦点；休眠动作记录；刷新后容量、充电与外接电源更新 |
 | 输入法 | `text-input-v3` 管理器就绪；输入法初始未接入、未激活；foot 注册文本输入后 `textInputs >= 1`；候选窗初始为 0；关闭窗口后 `textInputs` 归零，新窗口重新注册 |
 | 屏幕键盘 | `kb.toggle` 后状态为真，`kb.hide` 后为假（无 wvkbd 时跳过这两项） |

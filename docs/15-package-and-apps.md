@@ -27,7 +27,7 @@ flowchart LR
 | 状态接口 | `include/keynux/pkg.h` | 路径常量与 `struct kx_pkg_status` |
 | systemd | `data/pkg/keynux-pkgd.service` | 开机启动服务，创建运行时与日志目录 |
 | 打包 | `packages/keynux-pkg/PKGBUILD` | 单独编译服务与命令行，安装清单与单元 |
-| 应用清单 | `data/apps/*.app` | 10 个首批应用的名称、包名、分类与说明 |
+| 应用清单 | `data/apps/*.app` | 11 个首批应用的名称、包名、分类与说明 |
 
 ## 服务与权限
 
@@ -138,7 +138,7 @@ category=网络
 | `comment` | 一句话说明 |
 | `category` | 分类，决定列表分组顺序 |
 
-首批清单为 Firefox、Thunderbird、mpv、VLC、Kodi、GIMP、LibreOffice、htop、Moonlight 与“异地组网”。清单按分类与显示名称排序；分类顺序为网络、影音、图形、办公、工具、游戏、开发、系统、其他。
+首批清单为 Firefox、Thunderbird、mpv、VLC、Kodi、GIMP、LibreOffice、htop、Moonlight 与“异地组网（Tailscale）”“异地组网（EasyTier）”。清单按分类与显示名称排序；分类顺序为网络、影音、图形、办公、工具、游戏、开发、系统、其他。
 
 新增应用只需放入 `.app` 文件并重新打包 `keynux-pkg`。卸载权限以清单为准，清单之外的包不会被图形界面删除。
 

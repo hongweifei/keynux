@@ -243,7 +243,7 @@ ctl settings.open >/dev/null
 for _ in 1 2 3 4 5 6 7 8; do ctl ui.key down >/dev/null; done
 ctl ui.key a >/dev/null
 check "设置第 9 行打开网络服务" "$(state_services open)" "true"
-check "网络服务登记表包含 5 项" "$(state_services count)" "5"
+check "网络服务登记表包含 6 项" "$(state_services count)" "6"
 check "网络服务默认焦点为 SSH" "$(state_services id)" "ssh"
 check "网络服务识别 SSH 已安装" "$(state_services installed)" "true"
 ctl services.reload >/dev/null

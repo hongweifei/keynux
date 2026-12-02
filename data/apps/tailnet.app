@@ -1,5 +1,5 @@
 id=tailnet
-name=异地组网
+name=异地组网（Tailscale）
 package=tailscale
 comment=Tailscale 跨网络组网
 category=网络

@@ -48,7 +48,7 @@ Moonlight 通过 evdev 读取掌机手柄，配对后按键直接进入串流会
 
 ## 异地组网
 
-PC 与 H700 不在同一局域网时，先用 `docs/21-netmesh.md` 让两端加入同一 Tailscale 网络，再在 Moonlight 中填写 PC 的 Tailscale IPv4 地址。Moonlight 的局域网发现不会跨网段工作，异地域名或公网地址都不替代 tailnet 地址。
+PC 与 H700 不在同一局域网时，先用 `docs/21-netmesh.md` 选择 Tailscale 或 EasyTier，让两端加入同一虚拟网络，再在 Moonlight 中填写 PC 在当前组网方式下的虚拟地址。Moonlight 的局域网发现不会跨网段工作，异地域名或公网地址都不替代虚拟地址。
 
 ## 故障排查
 

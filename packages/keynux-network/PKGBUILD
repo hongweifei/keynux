@@ -1,12 +1,12 @@
 # 网络与蓝牙连接配置：iwd 前端、BlueZ 前端与内核 UHID 模块。
 pkgname=keynux-network
 pkgver=0.4.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Keynux 网络与蓝牙连接配置"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
-depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd' 'tailscale')
+depends=('iwd' 'bluez' 'bluez-utils' 'wireless-regdb' 'systemd' 'tailscale' 'easytier')
 replaces=('keynux-system<0.4.0-4')
 conflicts=('keynux-system<0.4.0-4')
 source=()
@@ -21,6 +21,12 @@ package() {
     "$pkgdir/usr/bin/keynux-tailnet"
   install -Dm644 "$KEYNUX_SRC/data/network/keynux-tailnet.desktop" \
     "$pkgdir/usr/share/applications/keynux-tailnet.desktop"
+  install -Dm755 "$KEYNUX_SRC/data/network/keynux-easytier" \
+    "$pkgdir/usr/bin/keynux-easytier"
+  install -Dm644 "$KEYNUX_SRC/data/network/keynux-easytier.desktop" \
+    "$pkgdir/usr/share/applications/keynux-easytier.desktop"
+  install -Dm644 "$KEYNUX_SRC/data/network/easytier.service" \
+    "$pkgdir/etc/systemd/system/easytier.service"
   install -Dm644 "$KEYNUX_SRC/data/network/iwd-main.conf" \
     "$pkgdir/etc/iwd/main.conf"
   install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-main.conf" \

@@ -1,0 +1,273 @@
+#!/bin/sh
+# Keynux 异地组网：管理 EasyTier 守护进程、网络配置与本机地址。
+set -u
+
+EASYTIER=${KEYNUX_EASYTIER:-easytier-core}
+EASYTIER_CLI=${KEYNUX_EASYTIER_CLI:-easytier-cli}
+SYSTEMCTL=${KEYNUX_SYSTEMCTL:-systemctl}
+SUDO=${KEYNUX_SUDO-sudo -n}
+CONF=${KEYNUX_EASYTIER_CONF:-/etc/keynux/easytier.toml}
+UNIT=easytier.service
+DEFAULT_PEER=tcp://public.easytier.cn:11010
+
+usage() {
+	cat <<'EOF'
+用法: keynux-easytier [命令]
+
+命令:
+  status                         查看服务、网络名称与本机地址
+  config <名称> <密码> [节点]    写入或修改网络配置，两端使用相同名称与密码
+  up                             按当前配置启动或重连
+  down                           停止 EasyTier，保留配置
+  ip                             输出本机 EasyTier IPv4 地址
+  enable                         设置开机自启并立即启动
+  menu                           打开交互菜单，也是默认命令
+
+共享节点默认使用 tcp://public.easytier.cn:11010；也可以填写自建节点地址。
+配置保存在 /etc/keynux/easytier.toml，网络密码只写入该文件，文件权限为 600。
+EOF
+}
+
+fail() {
+	printf '错误：%s\n' "$*" >&2
+	exit 1
+}
+
+priv() {
+	if [ -n "$SUDO" ]; then
+		# SUDO 默认是 "sudo -n"，允许测试注入替代命令。
+		# shellcheck disable=SC2086
+		$SUDO "$@"
+	else
+		"$@"
+	fi
+}
+
+unit_installed() {
+	"$SYSTEMCTL" cat "$UNIT" >/dev/null 2>&1
+}
+
+unit_active() {
+	"$SYSTEMCTL" is-active --quiet "$UNIT" >/dev/null 2>&1
+}
+
+toml_escape() {
+	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+check_value() {
+	if printf '%s' "$1" | grep -q '[[:cntrl:]]'; then
+		fail "$2不能包含控制字符或换行"
+	fi
+}
+
+write_config() {
+	name=$1
+	secret=$2
+	peer=$3
+
+	[ -n "$name" ] || fail "网络名称不能为空"
+	[ -n "$secret" ] || fail "网络密码不能为空"
+	check_value "$name" "网络名称"
+	check_value "$secret" "网络密码"
+	check_value "$peer" "共享节点"
+	case "$peer" in
+	tcp://*|udp://*|ws://*|wss://*) ;;
+	*) fail "共享节点必须以 tcp://、udp://、ws:// 或 wss:// 开头" ;;
+	esac
+
+	esc_name=$(toml_escape "$name")
+	esc_secret=$(toml_escape "$secret")
+	esc_peer=$(toml_escape "$peer")
+
+	priv install -d -m 755 "$(dirname "$CONF")" ||
+		fail "无法创建配置目录"
+	tmp=$(mktemp "${TMPDIR:-/tmp}/keynux-easytier.XXXXXX") ||
+		fail "无法创建临时配置"
+	umask 077
+	cat > "$tmp" <<EOF
+instance_name = "keynux"
+hostname = "keynux-h700"
+dhcp = true
+listeners = ["tcp://0.0.0.0:11010", "udp://0.0.0.0:11010"]
+rpc_portal = "127.0.0.1:15888"
+
+[network_identity]
+network_name = "$esc_name"
+network_secret = "$esc_secret"
+
+[[peer]]
+uri = "$esc_peer"
+
+[flags]
+dev_name = "easytier0"
+EOF
+	priv install -Dm600 "$tmp" "$CONF" || {
+		rm -f "$tmp"
+		fail "无法写入 $CONF"
+	}
+	rm -f "$tmp"
+	printf '已写入配置：%s\n网络名称：%s\n共享节点：%s\n' "$CONF" "$name" "$peer"
+}
+
+network_name() {
+	[ -r "$CONF" ] || return 0
+	sed -n 's/^network_name[[:space:]]*=[[:space:]]*"\(.*\)"$/\1/p' "$CONF" |
+		sed -n '1p'
+}
+
+virtual_ip() {
+	priv "$EASYTIER_CLI" -o json node info 2>/dev/null |
+		sed -n 's/.*"ipv4_addr"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' |
+		sed -n '1p'
+}
+
+cmd_status() {
+	if ! unit_installed; then
+		printf '异地组网：EasyTier 未安装，请先安装软件包 easytier\n'
+		return 0
+	fi
+	if [ ! -r "$CONF" ]; then
+		printf '异地组网：尚未配置，请先执行 keynux-easytier config 网络名称 网络密码\n'
+		return 0
+	fi
+	if ! unit_active; then
+		printf '异地组网：服务未运行\n'
+		printf '网络名称：%s\n' "$(network_name)"
+		return 0
+	fi
+	ip=$(virtual_ip)
+	if [ -n "$ip" ]; then
+		printf '异地组网：已连接，地址 %s\n' "$ip"
+	else
+		printf '异地组网：服务运行，等待地址\n'
+	fi
+	printf '网络名称：%s\n' "$(network_name)"
+	priv "$EASYTIER_CLI" peer list 2>/dev/null | sed -n '1,6p'
+}
+
+cmd_ip() {
+	unit_installed || fail "EasyTier 未安装，请先安装软件包 easytier"
+	unit_active || fail "EasyTier 服务未运行，请先执行 keynux-easytier up"
+	ip=$(virtual_ip)
+	[ -n "$ip" ] || fail "尚未获得 EasyTier 地址，请稍后重试"
+	printf '%s\n' "$ip"
+}
+
+cmd_up() {
+	[ -r "$CONF" ] ||
+		fail "尚未配置，请先执行 keynux-easytier config 网络名称 网络密码"
+	unit_installed || fail "EasyTier 未安装，请先安装软件包 easytier"
+	priv "$EASYTIER" --check-config -c "$CONF" >/dev/null 2>&1 ||
+		fail "EasyTier 配置校验失败：$CONF"
+	priv "$SYSTEMCTL" restart "$UNIT" >/dev/null 2>&1 ||
+		fail "无法启动 $UNIT"
+	sleep 2
+	cmd_status
+}
+
+cmd_down() {
+	unit_installed || fail "EasyTier 未安装，请先安装软件包 easytier"
+	if ! unit_active; then
+		printf '异地组网：服务未运行\n'
+		return 0
+	fi
+	priv "$SYSTEMCTL" stop "$UNIT" >/dev/null 2>&1 ||
+		fail "无法停止 $UNIT"
+	printf '异地组网：EasyTier 已停止，配置保持不变。\n'
+}
+
+cmd_enable() {
+	[ -r "$CONF" ] ||
+		fail "尚未配置，请先执行 keynux-easytier config 网络名称 网络密码"
+	unit_installed || fail "EasyTier 未安装，请先安装软件包 easytier"
+	priv "$SYSTEMCTL" enable --now "$UNIT" >/dev/null 2>&1 ||
+		fail "无法设置 $UNIT 开机自启"
+	printf '异地组网：EasyTier 已设为开机自启。\n'
+}
+
+read_secret() {
+	if [ -t 0 ]; then
+		stty -echo 2>/dev/null || true
+		IFS= read -r REPLY
+		status=$?
+		stty echo 2>/dev/null || true
+		printf '\n'
+		return "$status"
+	fi
+	IFS= read -r REPLY
+}
+
+cmd_config() {
+	if [ "$#" -ge 3 ]; then
+		name=$1
+		secret=$2
+		peer=$3
+	else
+		printf '网络名称（两端必须一致）：'
+		IFS= read -r name || return 1
+		printf '网络密码（两端必须一致，输入时不显示）：'
+		read_secret || return 1
+		secret=$REPLY
+		printf '共享节点 [%s]：' "$DEFAULT_PEER"
+		IFS= read -r peer || return 1
+		peer=${peer:-$DEFAULT_PEER}
+	fi
+	write_config "$name" "$secret" "$peer"
+}
+
+cmd_menu() {
+	while :; do
+		printf '\033[H\033[2J'
+		printf '异地组网（EasyTier）\n\n'
+		cmd_status
+		printf '\n'
+		printf '1 创建或修改网络配置\n'
+		printf '2 启动或重连\n'
+		printf '3 刷新状态\n'
+		printf '4 停止\n'
+		printf '5 显示本机地址\n'
+		printf '6 设置开机自启\n'
+		printf '0 退出\n\n'
+		printf '选择：'
+		IFS= read -r choice || return 0
+		case "$choice" in
+		1)
+			cmd_config || return 0
+			printf '现在启动？[Y/n] '
+			IFS= read -r answer || return 0
+			case "$answer" in
+			n|N) ;;
+			*) cmd_up ;;
+			esac
+			;;
+		2) cmd_up ;;
+		3) ;;
+		4) cmd_down ;;
+		5) cmd_ip ;;
+		6) cmd_enable ;;
+		0) return 0 ;;
+		*) printf '未知选项。\n' ;;
+		esac
+		printf '\n按回车继续...'
+		IFS= read -r _ || return 0
+	done
+}
+
+case "${1:-menu}" in
+status) cmd_status ;;
+config | setup)
+	shift
+	cmd_config "$@"
+	;;
+up | start) cmd_up ;;
+down | stop) cmd_down ;;
+ip) cmd_ip ;;
+enable) cmd_enable ;;
+menu) cmd_menu ;;
+help | --help | -h) usage ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac

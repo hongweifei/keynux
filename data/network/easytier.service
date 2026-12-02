@@ -1,0 +1,16 @@
+[Unit]
+Description=Keynux EasyTier 异地组网
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/keynux/easytier.toml
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/modprobe tun
+ExecStart=/usr/bin/easytier-core -c /etc/keynux/easytier.toml
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

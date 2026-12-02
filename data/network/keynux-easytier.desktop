@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=异地组网（EasyTier）
+Comment=使用 EasyTier 连接异地的 Keynux 与电脑
+Exec=keynux-easytier menu
+Icon=network-vpn
+Terminal=true
+Categories=Network;
+Keywords=EasyTier;VPN;异地组网;

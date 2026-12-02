@@ -1,7 +1,7 @@
 # 产品命令行入口：统一状态、诊断与各组件的用户入口。
 pkgname=keynux-cli
 pkgver=0.4.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Keynux 产品命令行入口与运行诊断"
 arch=('any')
 url="https://keynux.invalid"

@@ -77,6 +77,14 @@ fi
 printf 'bt %s\n' "$*" >> "$WORK/commands.log"
 EOF
 
+cat > "$BIN/keynux-easytier" <<'EOF'
+#!/bin/sh
+printf 'easytier %s\n' "$*" >> "$WORK/commands.log"
+if [ "${1:-}" = "status" ]; then
+	printf '异地组网：已连接，地址 10.126.126.5\n'
+fi
+EOF
+
 cat > "$BIN/keynux-tailnet" <<'EOF'
 #!/bin/sh
 printf 'tailnet %s\n' "$*" >> "$WORK/commands.log"
@@ -93,6 +101,7 @@ if [ "${1:-}" = "--plain" ] && [ "${2:-}" = "list" ]; then
 	printf 'vnc\tVNC\t5900\twayvnc.service\t0\t0\t0\t远程桌面\n'
 	printf 'dlna\tDLNA\t8200\tminidlna.service\t1\t0\t0\t媒体共享\n'
 	printf 'tailscale\tTailscale\t41641\ttailscaled.service\t1\t0\t0\t异地组网\n'
+	printf 'easytier\tEasyTier\t11010\teasytier.service\t1\t0\t0\t异地组网\n'
 	exit 0
 fi
 printf 'service %s\n' "$*" >> "$WORK/commands.log"
@@ -173,7 +182,7 @@ check "plain 架构字段" "$(field "$plain" arch)" "aarch64"
 check "plain 内核字段" "$(field "$plain" kernel)" "7.2.0"
 check "plain 网络字段" "$(field "$plain" network)" "WLAN 已连接：Keynux"
 check "plain 电量字段" "$(field "$plain" battery)" "86%（充电中）"
-check "plain 服务字段" "$(field "$plain" services)" "1 项运行 / 5 项登记"
+check "plain 服务字段" "$(field "$plain" services)" "1 项运行 / 6 项登记"
 check "plain 更新字段" "$(field "$plain" update)" "最近更新 0.4.0"
 check "plain 桌面字段" "$(field "$plain" desktop)" "2 个窗口 · 标签布局"
 
@@ -182,7 +191,7 @@ printf '%s\n' "$dashboard" | grep -q '^Keynux 0.4.0$' && ok "总览含产品名�
 printf '%s\n' "$dashboard" | grep -q 'Anbernic RG35XX Plus · allwinner-h700 · aarch64' && ok "总览含机型与平台" || bad "总览含机型与平台"
 printf '%s\n' "$dashboard" | grep -q 'WLAN 已连接：Keynux' && ok "总览含网络状态" || bad "总览含网络状态"
 printf '%s\n' "$dashboard" | grep -q '86%（充电中）' && ok "总览含电量状态" || bad "总览含电量状态"
-printf '%s\n' "$dashboard" | grep -q '1 项运行 / 5 项登记' && ok "总览含服务统计" || bad "总览含服务统计"
+printf '%s\n' "$dashboard" | grep -q '1 项运行 / 6 项登记' && ok "总览含服务统计" || bad "总览含服务统计"
 printf '%s\n' "$dashboard" | grep -q '最近更新 0.4.0' && ok "总览含更新状态" || bad "总览含更新状态"
 
 printf '\n== 关于\n'
@@ -258,6 +267,12 @@ check "tailnet 默认查询状态" "$(cat "$LOG")" "tailnet status"
 : > "$LOG"
 run tailnet up >/dev/null
 check "tailnet up 转发登录" "$(cat "$LOG")" "tailnet up"
+: > "$LOG"
+run easytier >/dev/null
+check "easytier 默认查询状态" "$(cat "$LOG")" "easytier status"
+: > "$LOG"
+run easytier up >/dev/null
+check "easytier up 转发重连" "$(cat "$LOG")" "easytier up"
 
 : > "$LOG"
 run update >/dev/null

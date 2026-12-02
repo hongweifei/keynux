@@ -28,7 +28,8 @@ usage() {
   apps [命令]           应用与软件包：list、search、install、remove、refresh
   services [命令]       网络服务：list、start、stop、enable、disable
   network [命令]        无线网络：status、scan、connect、disconnect
-  tailnet [命令]        异地组网：status、up、down、ip、enable、menu
+  tailnet [命令]        异地组网（Tailscale）：status、up、down、ip、enable、menu
+  easytier [命令]       异地组网（EasyTier）：status、config、up、down、ip、enable、menu
   bluetooth [命令]      蓝牙：status、scan、pair、connect、list
   update [命令]         系统更新：status、check、apply、rollback
   boot [命令]           启动分区：status、verify、rollback、recover
@@ -127,6 +128,14 @@ tailnet_command() {
 	exec keynux-tailnet "$@"
 }
 
+easytier_command() {
+	require_command keynux-easytier
+	if [ "$#" -eq 0 ]; then
+		exec keynux-easytier status
+	fi
+	exec keynux-easytier "$@"
+}
+
 bluetooth_command() {
 	require_command keynux-bt
 	if [ "$#" -eq 0 ]; then
@@ -214,6 +223,7 @@ apps) apps_command "$@" ;;
 services) services_command "$@" ;;
 network) network_command "$@" ;;
 tailnet) tailnet_command "$@" ;;
+easytier) easytier_command "$@" ;;
 bluetooth) bluetooth_command "$@" ;;
 update) update_command "$@" ;;
 boot) boot_command "$@" ;;
