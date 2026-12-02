@@ -1,6 +1,6 @@
 pkgname=keynux-session
 pkgver=0.4.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Keynux 会话脚本、配置与应用画像"
 arch=('any')
 url="https://keynux.invalid"

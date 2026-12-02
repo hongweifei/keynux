@@ -52,7 +52,7 @@ sh tests/image-build.sh        # DTB 收集、启动分区布局、引导副本�
 sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共设施与源码登记
 ```
 
-`tests/app-profiles.sh` 验证 31 项：8 个首批应用都有画像，画像语法正确，`keynux-launch` 按命令名加载画像并拒绝越界名称，版本化命令回退到主画像，Firefox、Chromium、VLC 的关键环境变量已导出，mpv 与 htop 使用系统配置路径。
+`tests/app-profiles.sh` 验证 35 项：9 个首批应用都有画像，画像语法正确，`keynux-launch` 按命令名加载画像并拒绝越界名称，版本化命令回退到主画像，Firefox、Chromium、VLC 的关键环境变量已导出，mpv 与 htop 使用系统配置路径。
 
 `tests/swap.sh` 验证 17 项：交换脚本与配置语法、zram 比例与上限、交换文件大小、zram 与交换文件优先级、服务依赖、`swappiness`、包安装声明、安装脚本启用服务与依赖。
 
