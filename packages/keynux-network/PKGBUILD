@@ -20,9 +20,15 @@ package() {
   install -Dm644 "$KEYNUX_SRC/data/network/iwd-main.conf" \
     "$pkgdir/etc/iwd/main.conf"
   install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-main.conf" \
-    "$pkgdir/etc/bluetooth/main.conf"
+    "$pkgdir/etc/bluetooth/keynux-main.conf"
   install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-no-condition.conf" \
     "$pkgdir/etc/systemd/system/bluetooth.service.d/10-keynux-no-condition.conf"
+  install -Dm644 /dev/stdin \
+    "$pkgdir/etc/systemd/system/bluetooth.service.d/20-keynux-config.conf" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/usr/lib/bluetooth/bluetoothd --configfile /etc/bluetooth/keynux-main.conf
+EOF
   install -Dm644 "$KEYNUX_SRC/data/network/uhid.conf" \
     "$pkgdir/etc/modules-load.d/uhid.conf"
   install -d "$pkgdir/etc/systemd/system/multi-user.target.wants"

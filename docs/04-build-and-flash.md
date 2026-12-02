@@ -6,7 +6,7 @@
 flowchart TB
     P["data/platforms/*.conf<br/>架构、根文件系统、内核包、分区几何"] --> A["平台根文件系统归档"]
     A --> B["arch-chroot 挂载 /dev /proc /sys"]
-    B --> C["pacman 安装 base、平台内核包、seatd、wvkbd、PipeWire"]
+    B --> C["pacman 安装 base、平台内核包、seatd、PipeWire；wvkbd 可用时安装"]
     C --> W["makepkg 构建 wlroots-0.20"]
     W --> E["makepkg 构建 Keynux 组件包：wm、session、devices、boot、network、services、power、swap、update 与 system/meta"]
     D["data/devices/*.conf<br/>platform、DTB、面板、输入"] --> E
@@ -35,7 +35,7 @@ flowchart TB
 sudo KEYNUX_SRC=/path/to/keynux \
      PLATFORM=allwinner-h700 \
      KEYNUX_UBOOT=/path/to/u-boot-sunxi-with-spl.bin \
-     SIZE_MB=4096 \
+     SIZE_MB=8192 \
      ./image/build-image.sh
 ```
 
@@ -50,7 +50,7 @@ sudo KEYNUX_SRC=/path/to/keynux \
 | `KEYNUX_KERNEL_PKG` | 空 | 自编译内核包，用于带面板补丁的内核；为空时安装平台 `kernel_fallback_package` |
 | `KEYNUX_ROOTFS_URL` | 平台 `rootfs_url` | 覆盖平台根文件系统地址，用于本地镜像 |
 | `OUT` | `build/keynux-<platform>.img` | 输出镜像路径 |
-| `SIZE_MB` | 4096 | 镜像容量，根分区占其余空间 |
+| `SIZE_MB` | 8192 | 镜像容量，根分区占其余空间；基础根文件系统安装后约 4.7 GB，低于 8 GB 会写入失败 |
 
 重复执行会复用 `build/image/root`，安装基础包与编译包的步骤具备幂等性。
 
@@ -165,7 +165,7 @@ Windows 下可用 balenaEtcher 或 Rufus 写整卡；未写入 U-Boot 的镜像�
 | `无法创建后端` | 无权访问 DRM 或 seatd 未运行 | `systemctl status seatd`，确认用户在 `video`、`input` 组 |
 | 应用报缺少 `wl_display` | 在合成器外启动 | 在 `keynux-session` 内启动，或显式设置 `WAYLAND_DISPLAY` |
 | 旧程序黑屏或尺寸异常 | 未适配小屏 | `L1 + X` 切换到 `fit`，或在画像中设置缩放 |
-| 屏幕键盘不出现 | `wvkbd` 未安装或命令路径错误 | `pacman -S wvkbd`，核对 `osk_command` |
+| 屏幕键盘不出现 | `wvkbd` 未安装或命令路径错误 | 当前 ArchLinuxARM 仓库没有 `wvkbd`，镜像会跳过屏幕键盘；仓库提供后安装并核对 `osk_command` |
 | 中文无法输入 | `fcitx5` 未启动或环境变量被覆盖 | 检查 `ime_command`、`fcitx5 -d --replace` 是否运行；确认 `GTK_IM_MODULE`、`QT_IM_MODULE`、`XMODIFIERS` 指向 `fcitx` |
 | 中文显示为问号或方块 | 会话 locale 为 `C`/`POSIX` 或缺少 CJK 字体 | 设置 `LANG=zh_CN.UTF-8`，确认 `LC_ALL`、`LC_CTYPE` 未被设为 `C`/`POSIX`，并已生成 locale、安装 `noto-fonts-cjk` |
 | 顶栏不显示 | 界面层未创建或字体加载失败 | 查看 `keynux-wm` 日志中的 `keynux-ui` 记录；顶栏常驻，窗口数变化时保持可见 |

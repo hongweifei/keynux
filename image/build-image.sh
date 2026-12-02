@@ -15,7 +15,7 @@
 #   KEYNUX_SRC=仓库根目录
 #   KEYNUX_UBOOT=u-boot-sunxi-with-spl.bin 的路径（可选，见 docs/04-build-and-flash.md）
 #   KEYNUX_KERNEL_PKG=预编译内核包路径（可选，用于带 DE33/TCON/面板补丁的内核）
-#   SIZE_MB=4096  镜像容量
+#   SIZE_MB=8192  镜像容量
 set -euo pipefail
 
 KEYNUX_SRC=${KEYNUX_SRC:-$(cd "$(dirname "$0")/.." && pwd)}
@@ -23,7 +23,7 @@ KEYNUX_SRC=${KEYNUX_SRC:-$(cd "$(dirname "$0")/.." && pwd)}
 . "$KEYNUX_SRC/image/boot-files.sh"
 WORK=${WORK:-$KEYNUX_SRC/build/image}
 OUT=${OUT:-}
-SIZE_MB=${SIZE_MB:-4096}
+SIZE_MB=${SIZE_MB:-8192}
 ROOT=$WORK/root
 PROFILE_DIR=$KEYNUX_SRC/data/devices
 PLATFORM_DIR=$KEYNUX_SRC/data/platforms
@@ -194,11 +194,17 @@ install_base() {
   fi
   arch-chroot "$ROOT" pacman -Syu --noconfirm --needed \
     base base-devel "${kernel_pkgs[@]}" \
-    meson ninja git curl seatd xorg-xwayland foot wvkbd \
+    meson ninja git curl seatd xorg-xwayland foot \
     fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
     pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
     noto-fonts ttf-dejavu xcursor-themes sudo nano polkit openssh \
     dosfstools e2fsprogs util-linux
+  # wvkbd 在部分 ArchLinuxARM 仓库中不可用；缺失时镜像仍可构建，屏幕键盘功能暂缺。
+  if arch-chroot "$ROOT" pacman -S --noconfirm --needed wvkbd; then
+    log "已安装 wvkbd"
+  else
+    log "当前仓库没有 wvkbd，镜像跳过屏幕键盘"
+  fi
 }
 
 create_user() {
@@ -213,18 +219,23 @@ create_user() {
 
 build_packages() {
   log "在 chroot 内构建 Keynux 包"
-  mkdir -p "$ROOT/root/keynux"
-  cp -a "$KEYNUX_SRC"/{src,include,third_party,data,packages,meson.build} "$ROOT/root/keynux/"
-  cat > "$ROOT/root/build.sh" <<'INNER'
+  mkdir -p "$ROOT/home/keynux/keynux"
+  cp -a "$KEYNUX_SRC"/{src,include,third_party,data,packages,meson.build} "$ROOT/home/keynux/keynux/"
+  cat > "$ROOT/home/keynux/keynux/build.sh" <<'INNER'
 set -euo pipefail
-export KEYNUX_SRC=/root/keynux
-chown -R keynux:keynux /root/keynux
-cd /root/keynux/packages
-for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-cli keynux-system keynux-pkg keynux-meta; do
-  su keynux -c "cd $pkg && KEYNUX_SRC=/root/keynux makepkg -si --noconfirm"
+export KEYNUX_SRC=/home/keynux/keynux
+chown -R keynux:keynux /home/keynux/keynux
+cd /home/keynux/keynux/packages
+for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-cli keynux-system keynux-pkg keynux-panel-firmware keynux-meta; do
+  if [ "${KEYNUX_SKIP_INSTALLED:-0}" = 1 ] && pacman -Q "$pkg" >/dev/null 2>&1; then
+    echo "已安装 $pkg，跳过"
+    continue
+  fi
+  su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -f --noconfirm"
+  pacman -U --noconfirm "$pkg"/"$pkg"-*.pkg.tar.*
 done
 INNER
-  arch-chroot "$ROOT" bash /root/build.sh
+  arch-chroot "$ROOT" env KEYNUX_SKIP_INSTALLED="${KEYNUX_SKIP_INSTALLED:-0}" bash /home/keynux/keynux/build.sh
 }
 
 install_kernel_package() {
@@ -271,7 +282,11 @@ configure_system() {
     systemctl disable getty@${PLATFORM_BOOT_CONSOLE}.service || true
     systemctl enable keynux.service
     fc-cache -f
-    mkinitcpio -P
+    if compgen -G '/etc/mkinitcpio.d/*.preset' >/dev/null; then
+      mkinitcpio -P
+    else
+      echo '未安装 mkinitcpio preset，内核直接挂载根分区'
+    fi
   "
 }
 
@@ -293,7 +308,8 @@ make_image() {
     printf 'label: dos\n'
     printf 'start=%sMiB, size=%sMiB, type=c, bootable\n' \
       "$PLATFORM_BOOT_OFFSET_MIB" "$PLATFORM_BOOT_SIZE_MIB"
-    printf 'type=83\n'
+    printf 'start=%sMiB, type=83\n' \
+      "$((PLATFORM_BOOT_OFFSET_MIB + PLATFORM_BOOT_SIZE_MIB))"
   } | sfdisk "$OUT"
   LOOP=$(losetup -Pf --show "$OUT")
   IMAGE_LOOP=$LOOP

@@ -56,10 +56,12 @@ boot_install_dtbs() {
 				return 1
 			}
 			mkdir -p "$boot/dtbs/$vendor"
-			cp -f "$source" "$boot/dtbs/$vendor/$name" || {
-				rm -f "$list"
-				return 1
-			}
+			if [ "$source" != "$boot/dtbs/$vendor/$name" ]; then
+				cp -f "$source" "$boot/dtbs/$vendor/$name" || {
+					rm -f "$list"
+					return 1
+				}
+			fi
 		done
 	done < "$list"
 	rm -f "$list"

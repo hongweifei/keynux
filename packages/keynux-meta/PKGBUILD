@@ -6,10 +6,11 @@ pkgdesc="Keynux 发行版基础组件集合"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
-depends=('keynux-wm' 'keynux-session' 'keynux-system' 'keynux-pkg' 'keynux-panel-firmware' 'foot' 'wvkbd'
+depends=('keynux-wm' 'keynux-session' 'keynux-system' 'keynux-pkg' 'keynux-panel-firmware' 'foot'
          'pipewire' 'pipewire-pulse' 'wireplumber' 'seatd' 'iwd'
          'xorg-xwayland' 'noto-fonts' 'noto-fonts-cjk' 'ttf-dejavu'
          'fcitx5' 'fcitx5-chinese-addons' 'fcitx5-gtk' 'fcitx5-qt')
+optdepends=('wvkbd: 屏幕键盘')
 source=()
 
 package() {

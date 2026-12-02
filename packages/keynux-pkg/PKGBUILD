@@ -13,11 +13,11 @@ source=()
 build() {
   : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
   cc -O2 -std=c11 -D_GNU_SOURCE -Wall -Wextra -Wno-unused-parameter \
-    -I"$KEYNUX_SRC/src/pkg" \
+    -I"$KEYNUX_SRC/src" -I"$KEYNUX_SRC/src/pkg" \
     -o keynux-pkgd "$KEYNUX_SRC/src/pkg/pkgd.c" \
-    "$KEYNUX_SRC/src/pkg/common.c"
+    "$KEYNUX_SRC/src/pkg/common.c" "$KEYNUX_SRC/src/util/buf.c"
   cc -O2 -std=c11 -D_GNU_SOURCE -Wall -Wextra -Wno-unused-parameter \
-    -I"$KEYNUX_SRC/src/pkg" \
+    -I"$KEYNUX_SRC/src" -I"$KEYNUX_SRC/src/pkg" \
     -o keynux-pkg "$KEYNUX_SRC/src/pkg/ctl.c" \
     "$KEYNUX_SRC/src/pkg/common.c"
 }

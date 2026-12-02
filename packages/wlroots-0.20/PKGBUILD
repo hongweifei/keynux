@@ -19,8 +19,7 @@ sha256sums=('SKIP')
 build() {
   arch-meson "wlroots-$pkgver" build \
     -Dexamples=false \
-    -Dxwayland=enabled \
-    -Dbuildtype=release
+    -Dxwayland=enabled
   meson compile -C build
 }
 

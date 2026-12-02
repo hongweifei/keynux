@@ -5,8 +5,9 @@ pkgdesc="Keynux 会话脚本、配置与应用画像"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
-depends=('keynux-wm' 'foot' 'wvkbd' 'less' 'fcitx5' 'fcitx5-chinese-addons'
+depends=('keynux-wm' 'foot' 'less' 'fcitx5' 'fcitx5-chinese-addons'
          'fcitx5-gtk' 'fcitx5-qt')
+optdepends=('wvkbd: 屏幕键盘')
 source=()
 
 package() {
