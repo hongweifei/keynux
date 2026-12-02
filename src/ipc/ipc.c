@@ -9,6 +9,7 @@
 #include "keynux/ipc.h"
 #include "keynux/output.h"
 #include "keynux/power.h"
+#include "keynux/text_input.h"
 #include "keynux/view.h"
 #include "keynux/ui.h"
 
@@ -229,6 +230,8 @@ static char *build_state(struct kx_server *server) {
 	kx_ui_get_power_state(server, &power_ui);
 	struct kx_power_status power;
 	kx_power_get_status(server->power, &power);
+	struct kx_ime_state ime;
+	kx_text_input_get_state(server, &ime);
 
 	if (!json_appendf(&json,
 			"{\"ok\":true,\"views\":%d,\"layout\":\"%s\","
@@ -257,6 +260,9 @@ static char *build_state(struct kx_server *server) {
 				"\"lidClosed\":%s,\"secondsLeft\":%d,"
 				"\"open\":%s,\"focus\":%d,\"count\":%d,"
 				"\"lastAction\":\"%s\"},"
+				"\"ime\":{\"manager\":%s,\"method\":%s,"
+				"\"active\":%s,\"textInputs\":%d,"
+				"\"popups\":%d},"
 				"\"game\":{\"active\":%s,"
 				"\"title\":",
 				server->device.has_stick ? "true" : "false",
@@ -274,6 +280,10 @@ static char *build_state(struct kx_server *server) {
 				power.seconds_left,
 				power_ui.open ? "true" : "false", power_ui.focus,
 				power_ui.count, kx_power_last_action(server->power),
+				ime.manager ? "true" : "false",
+				ime.method ? "true" : "false",
+				ime.active ? "true" : "false",
+				ime.text_inputs, ime.popups,
 				server->game_mode ? "true" : "false") ||
 			!json_append_string(&json, server->game_view != NULL
 				? kx_view_title(server->game_view) : "") ||

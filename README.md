@@ -14,6 +14,7 @@
 | 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
+| 中文输入 | 已实现，QEMU 验证 | 合成器内桥接 `text-input-v3` 与 `input-method-v2`，fcitx5 随镜像启动；中文提交已在 foot 中落地，候选窗真机待验证 |
 | 多机型支持 | 已实现 | 设备树、按键、摇杆有无、面板与指针参数集中到 `data/devices/*.conf`，运行时按机型加载 |
 | 系统更新 | 已实现 | 离线签名包校验、机型过滤、pacman 单事务安装、`/etc/keynux` 备份与缓存回退 |
 | 打包与镜像脚本 | 已实现 | Keynux 包与 aarch64 镜像脚本，按机型选择设备树与 profile |
@@ -32,6 +33,7 @@
 8. **机型描述**：`data/devices/*.conf` 保存设备树、面板、是否带摇杆、默认分辨率与指针参数；启动时先读设备树标识，再应用 profile，最后叠加系统与用户配置。
 9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型，用 pacman 单事务安装；旧包缓存与 `/etc/keynux` 备份支持回退。
 10. **电源管理**：`kx_power` 读取 `/sys/class/power_supply`，顶栏显示电量与充电标记；电源键打开休眠/重启/关机菜单，合盖延时休眠，低电量提示并在临界值关机。系统动作经 logind 与 polkit 规则执行，合成器不持有 root。
+11. **中文输入**：合成器把客户端的 `zwp_text_input_v3` 与输入法的 `zwp_input_method_v2` 直接桥接，输入法候选窗进入独立场景层；`fcitx5` 由 `ime_command` 随会话启动，默认拼音，键盘抓取期间物理按键转发给输入法。
 
 ## 目录结构
 
@@ -80,7 +82,7 @@ WAYLAND_DISPLAY=wayland-0 foot &
 # 编译无警告
 meson setup build --buildtype=debug -Dwerror=true && ninja -C build
 
-# 无头冒烟：44 项断言覆盖窗口、标签、机型、启动器、设置中心、电源、屏幕键盘、缩放、截屏与退出
+# 无头冒烟：48 项断言覆盖窗口、标签、机型、启动器、设置中心、电源、输入法、屏幕键盘、缩放、截屏与退出
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 
 # 机型描述与更新清单测试
@@ -123,7 +125,7 @@ sh tests/update-check.sh
 | 文档 | 内容 |
 | --- | --- |
 | `docs/01-architecture.md` | 分层、进程模型、模块职责、资源预算 |
-| `docs/02-input-and-keys.md` | 设备树键码、指针曲线、和弦状态机、屏幕键盘 |
+| `docs/02-input-and-keys.md` | 设备树键码、指针曲线、和弦状态机、屏幕键盘、中文输入 |
 | `docs/03-window-model.md` | 显示层级、标签状态机、强制缩放、IPC 协议 |
 | `docs/04-build-and-flash.md` | 构建链、分区布局、引导链、内核与面板、烧录、调试 |
 | `docs/05-compatibility.md` | XWayland、缩放环境矩阵、Wine、音频、输入法 |

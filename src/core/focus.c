@@ -5,6 +5,7 @@
 #include "keynux/output.h"
 #include "keynux/ui.h"
 #include "keynux/view.h"
+#include "keynux/text_input.h"
 
 #include <stdbool.h>
 #include <stdlib.h>
@@ -63,6 +64,7 @@ void kx_server_focus_output(struct kx_server *server,
 		kx_view_activate(output->active, true);
 	} else {
 		wlr_seat_keyboard_clear_focus(server->seat);
+		kx_text_input_set_focus(server, NULL);
 	}
 	kx_ui_update_all(server);
 }
@@ -77,6 +79,7 @@ void kx_server_focus_view(struct kx_server *server, struct kx_view *view) {
 			server->focused_output->active = NULL;
 		}
 		wlr_seat_keyboard_clear_focus(server->seat);
+		kx_text_input_set_focus(server, NULL);
 		kx_ui_update_all(server);
 		return;
 	}

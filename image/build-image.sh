@@ -76,6 +76,7 @@ install_base() {
   arch-chroot "$ROOT" pacman -Syu --noconfirm --needed \
     base base-devel "${kernel_pkgs[@]}" \
     meson ninja git curl seatd xorg-xwayland foot wvkbd \
+    fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
     pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
     noto-fonts ttf-dejavu xcursor-themes sudo nano polkit \
     dosfstools e2fsprogs util-linux
@@ -125,6 +126,10 @@ configure_system() {
     "$ROOT/etc/fonts/conf.d/99-keynux-fonts.conf"
   arch-chroot "$ROOT" bash -c "
     ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+    sed -i 's/^#zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen
+    sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+    locale-gen
+    printf 'LANG=zh_CN.UTF-8\\n' > /etc/locale.conf
     hwclock --systohc || true
     echo keynux > /etc/hostname
     printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 keynux\n' > /etc/hosts

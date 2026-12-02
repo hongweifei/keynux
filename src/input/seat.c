@@ -8,6 +8,7 @@
 #include "keynux/output.h"
 #include "keynux/power.h"
 #include "keynux/seat.h"
+#include "keynux/text_input.h"
 #include "keynux/ui.h"
 #include "keynux/view.h"
 
@@ -450,6 +451,13 @@ static void handle_keyboard_key(struct wl_listener *listener, void *data) {
 		return;
 	}
 
+	/* 输入法抓取键盘后，按键先交给输入法组合；输入法再用虚拟键盘
+	 * 把最终字符送回 seat。 */
+	if (kx_text_input_handle_key(server, wlr_keyboard, event->time_msec,
+			event->keycode, event->state)) {
+		return;
+	}
+
 	/* 启动器打开或首页无窗口时，物理键盘交给 LVGL；避免方向键与
 	 * 回车落到不存在的应用。窗口存在时键盘继续送进应用。 */
 	struct kx_output *focused = server->focused_output;
@@ -488,6 +496,10 @@ static void handle_keyboard_modifiers(struct wl_listener *listener,
 	struct kx_keyboard *keyboard =
 		wl_container_of(listener, keyboard, modifiers);
 	struct kx_server *server = keyboard->server;
+	if (kx_text_input_handle_modifiers(server, keyboard->wlr_keyboard,
+			&keyboard->wlr_keyboard->modifiers)) {
+		return;
+	}
 	wlr_seat_set_keyboard(server->seat, keyboard->wlr_keyboard);
 	wlr_seat_keyboard_notify_modifiers(server->seat,
 		&keyboard->wlr_keyboard->modifiers);

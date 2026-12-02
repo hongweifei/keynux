@@ -43,7 +43,7 @@ sh tests/update-check.sh      # 清单、机型过滤、SHA-256、签名与 dry-
 WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 ```
 
-覆盖 44 项：
+覆盖 48 项：
 
 | 分组 | 断言 |
 | --- | --- |
@@ -55,6 +55,7 @@ WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 | 启动器 | 打开与关闭后合成器存活、标签数不变、方向键移动焦点 |
 | 设置中心 | 打开成功；切换并恢复布局；调整指针死区并写入用户配置；B 返回启动器 |
 | 电源 | 伪造 `BAT0` 与 `AC`；读取容量与放电状态；电源菜单开关与焦点；休眠动作记录；刷新后容量、充电与外接电源更新 |
+| 输入法 | `text-input-v3` 管理器就绪；输入法初始未接入、未激活；foot 注册文本输入后 `textInputs >= 1` |
 | 屏幕键盘 | `kb.toggle` 后状态为真，`kb.hide` 后为假（无 wvkbd 时跳过这两项） |
 | 缩放 | `zoom.set fit` 返回 `fit` 或按渲染器能力回退到 `native` |
 | 截屏 | 文件路径含双引号时请求仍为合法 JSON 并写入截图 |

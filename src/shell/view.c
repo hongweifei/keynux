@@ -5,6 +5,7 @@
 #include "keynux/ui.h"
 #include "keynux/output.h"
 #include "keynux/view.h"
+#include "keynux/text_input.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -318,6 +319,9 @@ void kx_view_activate(struct kx_view *view, bool active) {
 		wlr_seat_keyboard_notify_enter(server->seat, view->surface,
 			keyboard->keycodes, keyboard->num_keycodes, &keyboard->modifiers);
 	}
+	/* 文本输入焦点独立于物理键盘：屏幕键盘尚未创建时，
+	 * 输入法也应当收到 enter 并激活。 */
+	kx_text_input_set_focus(server, view->surface);
 }
 
 void kx_view_close(struct kx_view *view) {

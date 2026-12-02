@@ -82,6 +82,12 @@ state_power() {
 		tr -d '"'
 }
 
+state_ime() {
+	# 从 "ime":{...} 中取字段
+	ctl state | sed -n "s/.*\"ime\":{[^}]*\"$1\":\([^,}]*\).*/\1/p" |
+		tr -d '"'
+}
+
 state_layout() {
 	ctl state | sed -n 's/.*"layout":"\([a-z]*\)".*/\1/p'
 }
@@ -218,6 +224,17 @@ ctl power.refresh >/dev/null
 check "刷新后容量为 87" "$(state_power capacity)" "87"
 check "刷新后进入充电" "$(state_power batteryState)" "charging"
 check "刷新后识别外接电源" "$(state_power acOnline)" "true"
+
+echo "== 输入法"
+check "text-input-v3 管理器已就绪" "$(state_ime manager)" "true"
+check "输入法初始未接入" "$(state_ime method)" "false"
+check "输入法初始未激活" "$(state_ime active)" "false"
+ime_inputs=$(state_ime textInputs)
+if [ "$ime_inputs" -ge 1 ]; then
+	ok "客户端已注册文本输入"
+else
+	bad "客户端已注册文本输入（实际 $ime_inputs）"
+fi
 
 echo "== 屏幕键盘"
 if [ -n "$WVKBD" ]; then

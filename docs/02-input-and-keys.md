@@ -141,6 +141,45 @@ wvkbd 是 layer-shell 客户端，使用 `zwp_virtual_keyboard_v1` 注入按键�
 
 再次按下组合键时向该进程发送 `SIGTERM`，输入法退出后图层自动消失；`kx_input` 在 8ms 定时器中回收退出码，避免僵尸进程。
 
+## 中文输入
+
+合成器在进程内实现 `zwp_text_input_v3` 与 `zwp_input_method_v2` 的桥接，输入法不依赖 XIM，也不需要 GTK/Qt 自带输入法模块。模块位于 `src/input/text_input.c`，公共接口在 `include/keynux/text_input.h`。
+
+```mermaid
+sequenceDiagram
+    participant C as 客户端（foot / GTK / Qt）
+    participant K as kx_text_input
+    participant I as fcitx5
+
+    C->>K: enable + set_content_type + commit
+    K->>I: activate + surrounding_text + content_type + done
+    I->>K: commit_string("中文") + commit(serial)
+    K->>C: commit_string + done
+    C->>C: 把文本插入当前光标位置
+```
+
+焦点与生命周期：
+
+- 窗口激活时调用 `kx_text_input_set_focus()`，把活动 surface 交给同客户端的文本输入对象；失焦、切换标签与进入游戏模式时发送 `leave` 并让输入法失活。
+- 文本输入焦点独立于物理键盘，屏幕键盘尚未创建时也能激活输入法。
+- 输入法接入较晚时，焦点暂存为 `pending_focus`；输入法出现后补发 `enter` 并同步 `surrounding_text`、`text_change_cause` 与 `content_type`。
+
+键盘与候选窗：
+
+- 输入法抓取键盘期间，`seat.c` 先把按键与修饰键转发给 `wlr_input_method_keyboard_grab_v2`；输入法自身虚拟键盘注入的事件不会再送回抓取对象，避免回环。
+- `zwp_input_popup_surface_v2` 候选窗放入 `ime_tree`，按文本光标矩形定位；下方空间不足时翻到光标上方，并限制在输出范围内。
+
+配置与运行环境：
+
+```ini
+# /etc/keynux/keynux.conf
+ime_command = fcitx5 -d --replace
+```
+
+`ime_command` 为空时不启动输入法，无头冒烟使用这一默认值。会话设置 `GTK_IM_MODULE=fcitx`、`QT_IM_MODULE=fcitx`、`XMODIFIERS=@im=fcitx`、`SDL_IM_MODULE=fcitx`；镜像生成 `zh_CN.UTF-8`，默认输入法为 `pinyin`，配置位于 `/etc/xdg/fcitx5/profile`。
+
+QEMU 端到端测试用最小 `input-method-v2` 测试桩验证了 `activate`、`commit_string("中文")` 与 foot 终端落地；真实 fcitx5 的候选窗绘制、候选点击和真机内存占用仍待验证。
+
 ## 音量键
 
 音量键属于独立 `gpio-keys-volume` 设备，由 libinput 上报为 `XF86AudioRaiseVolume` / `XF86AudioLowerVolume`。合成器直接转换为：

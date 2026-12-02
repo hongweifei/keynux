@@ -8,7 +8,8 @@ url="https://keynux.invalid"
 license=('MIT')
 depends=('keynux-wm' 'keynux-session' 'keynux-system' 'keynux-panel-firmware' 'foot' 'wvkbd'
          'pipewire' 'pipewire-pulse' 'wireplumber' 'seatd' 'iwd'
-         'xorg-xwayland' 'noto-fonts' 'noto-fonts-cjk' 'ttf-dejavu')
+         'xorg-xwayland' 'noto-fonts' 'noto-fonts-cjk' 'ttf-dejavu'
+         'fcitx5' 'fcitx5-chinese-addons' 'fcitx5-gtk' 'fcitx5-qt')
 source=()
 
 package() {

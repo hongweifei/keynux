@@ -8,13 +8,15 @@
 flowchart TB
     UI["kx_ui->tree<br/>顶栏 28px + 覆盖层（首页 / 启动器 / 设置）"]
     OVERLAY["overlay_tree<br/>XWayland 弹出层与未管理表面"]
+    IME["ime_tree<br/>输入法候选窗"]
     LAYER["layer_tree<br/>layer-shell 客户端（wvkbd、通知）"]
     VIEWS["view_tree<br/>应用窗口，同一时刻仅一个可见"]
-    UI --> OVERLAY --> LAYER --> VIEWS
+    UI --> OVERLAY --> IME --> LAYER --> VIEWS
 ```
 
 - `view_tree`：每个标签对应一个 scene 节点，未激活节点保持禁用状态。
 - `layer_tree`：屏幕键盘与通知驻留于此，`exclusive_zone` 为 0，覆盖在应用之上，应用布局保持原状。
+- `ime_tree`：fcitx5 的 `zwp_input_popup_surface_v2` 候选窗加入这里，位于窗口与 layer-shell 之上、桌面 UI 之下，避免遮挡顶栏与启动器。
 - `overlay_tree`：XWayland 的菜单、工具提示等 override-redirect 表面加入这里；`kx_ui->tree` 也放在这里，内部再分顶栏与覆盖层两个 `wlr_scene_buffer`。
 - 顶栏与覆盖层是两个独立 surface：顶栏高 28px，宽度等于输出宽度；覆盖层高 `输出高度 - 28`。每个输出各自拥有一套，坐标相互独立。
 

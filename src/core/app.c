@@ -3,6 +3,7 @@
 #include "keynux/config.h"
 #include "keynux/core.h"
 #include "keynux/device.h"
+#include "keynux/focus.h"
 #include "keynux/input.h"
 #include "keynux/ipc.h"
 #include "keynux/layout.h"
@@ -11,6 +12,7 @@
 #include "keynux/output.h"
 #include "keynux/power.h"
 #include "keynux/seat.h"
+#include "keynux/text_input.h"
 #include "keynux/ui.h"
 #include "keynux/xdg.h"
 
@@ -120,8 +122,9 @@ struct kx_server *kx_server_create(const char *config_path, bool headless,
 	server->output_layout = wlr_output_layout_create(server->display);
 	server->scene = wlr_scene_create();
 	server->view_tree = wlr_scene_tree_create(&server->scene->tree);
-	/* 顺序即层级：窗口 → layer-shell → 桌面界面与提示 */
+	/* 顺序即层级：窗口 → layer-shell → 输入法候选窗 → 桌面界面与提示 */
 	server->layer_tree = wlr_scene_tree_create(&server->scene->tree);
+	server->ime_tree = wlr_scene_tree_create(&server->scene->tree);
 	server->overlay_tree = wlr_scene_tree_create(&server->scene->tree);
 	server->scene_layout = wlr_scene_attach_output_layout(server->scene,
 		server->output_layout);
@@ -134,6 +137,10 @@ struct kx_server *kx_server_create(const char *config_path, bool headless,
 	server->viewporter = wlr_viewporter_create(server->display);
 
 	server->seat = wlr_seat_create(server->display, "seat0");
+	server->text_input = kx_text_input_create(server);
+	if (server->text_input == NULL) {
+		wlr_log(WLR_ERROR, "输入法桥接初始化失败，中文输入不可用");
+	}
 
 	server->cursor = wlr_cursor_create();
 	wlr_cursor_attach_output_layout(server->cursor, server->output_layout);
@@ -200,6 +207,11 @@ bool kx_server_run(struct kx_server *server) {
 	}
 
 	wlr_log(WLR_INFO, "Keynux 合成器已启动");
+	if (server->config.ime_command != NULL &&
+			*server->config.ime_command != '\0') {
+		wlr_log(WLR_INFO, "启动输入法：%s", server->config.ime_command);
+		kx_spawn(server->config.ime_command);
+	}
 	wl_display_run(server->display);
 	return true;
 }

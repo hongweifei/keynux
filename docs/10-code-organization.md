@@ -8,7 +8,7 @@ Keynux 采用按领域分层的单进程结构。仓库根即 Meson 项目根，
 src/
   main.c              命令行入口
   core/               进程生命周期、焦点、输出、配置、机型、电源、截图
-  input/              Wayland seat、手柄 evdev 后端与按键语义
+  input/              Wayland seat、手柄 evdev 后端、按键语义与输入法桥接
   game/               ROM 扫描、扩展名到 libretro 核心的映射、启动命令
   shell/              XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
   ui/                 LVGL 界面、主题、桌面项扫描、游戏库、设置中心与电源菜单
@@ -42,12 +42,15 @@ flowchart TD
 
     SEAT --> FOCUS[core/focus<br/>焦点与命中]
     SEAT --> PAD[input/pad<br/>设备与事件]
+    SEAT --> IME[input/text_input<br/>输入法与候选窗]
     PAD --> INPUT[input/input<br/>和弦与指针]
     XDG --> VIEW[shell/view<br/>窗口对象]
     LAYER --> UI
     VIEW --> LAYOUT[shell/layout<br/>标签布局]
     VIEW --> SCALE[shell/scale<br/>离屏缩放]
     LAYOUT --> FOCUS
+    IME --> FOCUS
+    IME --> VIEW
     INPUT --> FOCUS
     INPUT --> GAME[shell/game<br/>游戏直通]
     GAME --> VIEW

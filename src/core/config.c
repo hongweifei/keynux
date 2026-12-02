@@ -37,6 +37,7 @@ void kx_config_init(struct kx_config *config) {
 	memset(config, 0, sizeof(*config));
 	config->terminal = strdup(KX_DEFAULT_TERMINAL);
 	config->osk_command = strdup(KX_DEFAULT_OSK);
+	config->ime_command = strdup("");
 	config->font_path = strdup("/usr/share/fonts/keynux/KeynuxSans.otf");
 	config->game_dirs = strdup(KX_DEFAULT_GAME_DIRS);
 	config->core_dir = strdup(KX_DEFAULT_CORE_DIR);
@@ -62,6 +63,8 @@ static void parse_pair(struct kx_config *config, const char *key,
 		dup_string(&config->terminal, value);
 	} else if (strcmp(key, "osk_command") == 0) {
 		dup_string(&config->osk_command, value);
+	} else if (strcmp(key, "ime_command") == 0) {
+		dup_string(&config->ime_command, value);
 	} else if (strcmp(key, "font_path") == 0) {
 		dup_string(&config->font_path, value);
 	} else if (strcmp(key, "game_dirs") == 0) {
@@ -305,11 +308,13 @@ bool kx_config_save(const struct kx_config *config, const char *path) {
 void kx_config_finish(struct kx_config *config) {
 	free(config->terminal);
 	free(config->osk_command);
+	free(config->ime_command);
 	free(config->font_path);
 	free(config->game_dirs);
 	free(config->core_dir);
 	config->terminal = NULL;
 	config->osk_command = NULL;
+	config->ime_command = NULL;
 	config->font_path = NULL;
 	config->game_dirs = NULL;
 	config->core_dir = NULL;

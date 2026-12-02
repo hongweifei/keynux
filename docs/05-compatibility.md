@@ -80,7 +80,9 @@ H700 是 ARM 平台，Windows 程序需要两层转换：
 ## 输入法与文字输入
 
 - 屏幕键盘默认加载 `wvkbd-mobintl`，提供英文、数字与符号布局。
-- 中文输入依赖 `fcitx5` 与 Wayland 输入法协议（`text-input-v3` / `input-method-v2`）。合成器已暴露 `text-input` 相关能力所需的 surface 角色，实际部署需在镜像中安装 `fcitx5` 与对应引擎，并在 `keynux-session` 中设置 `GTK_IM_MODULE=fcitx`、`QT_IM_MODULE=fcitx`。1GB 内存下常驻 fcitx5 约占用 40MB，属于可接受范围；中文输入尚未在真机验证，列入 `docs/06-roadmap.md`。
+- 中文输入由合成器内的 `kx_text_input` 桥接 `zwp_text_input_v3` 与 `zwp_input_method_v2`，不经过 XIM，也不依赖 GTK/Qt 自带输入法模块。`fcitx5`、`fcitx5-chinese-addons`、`fcitx5-gtk`、`fcitx5-qt` 随镜像安装，`ime_command = fcitx5 -d --replace` 随会话启动，默认输入法为拼音。
+- 会话设置 `GTK_IM_MODULE=fcitx`、`QT_IM_MODULE=fcitx`、`XMODIFIERS=@im=fcitx`、`SDL_IM_MODULE=fcitx`；镜像生成 `zh_CN.UTF-8` 并写入 `/etc/locale.conf`，终端以 UTF-8 处理中文。
+- QEMU 最小输入法测试桩已完成 `activate`、`commit_string("中文")` 到 foot 终端文件落地的端到端验证；真实 fcitx5 的候选窗、候选点击与真机内存占用待验证。1GB 内存下常驻 fcitx5 约占用 40MB，属于可接受范围。
 - 物理键盘可通过 USB-C 转接或蓝牙接入，走与虚拟键盘相同的 `wlr_keyboard` 路径。
 
 ## 应用适配情况

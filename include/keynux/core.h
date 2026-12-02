@@ -33,6 +33,7 @@ struct kx_output;
 struct kx_input;
 struct kx_ipc;
 struct kx_power;
+struct kx_text_input;
 
 #define KX_BAR_HEIGHT 28
 
@@ -60,6 +61,7 @@ enum kx_scale_mode {
 struct kx_config {
 	char *terminal;
 	char *osk_command;
+	char *ime_command;
 	char *font_path;
 	char *game_dirs;
 	char *core_dir;
@@ -90,6 +92,7 @@ struct kx_server {
 	struct wlr_scene *scene;
 	struct wlr_scene_tree *view_tree;    /* 窗口层 */
 	struct wlr_scene_tree *layer_tree;   /* layer-shell（屏幕键盘等） */
+	struct wlr_scene_tree *ime_tree;     /* 输入法候选窗 */
 	struct wlr_scene_tree *overlay_tree; /* 桌面界面、启动器、未管理表面 */
 	struct wlr_scene_output_layout *scene_layout;
 	struct wlr_scene_output *primary_scene_output;
@@ -111,6 +114,7 @@ struct kx_server {
 	struct kx_input *input;
 	struct kx_ipc *ipc;
 	struct kx_power *power;
+	struct kx_text_input *text_input;
 
 	struct wl_list views;     /* kx_view.link，全局窗口顺序 */
 	struct wl_list outputs;   /* kx_output.link */

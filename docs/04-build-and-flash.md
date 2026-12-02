@@ -154,4 +154,6 @@ Windows 下可用 balenaEtcher 或 Rufus 写整卡；保留引导区的做法需
 | 应用报缺少 `wl_display` | 在合成器外启动 | 在 `keynux-session` 内启动，或显式设置 `WAYLAND_DISPLAY` |
 | 旧程序黑屏或尺寸异常 | 未适配小屏 | `L1 + X` 切换到 `fit`，或在画像中设置缩放 |
 | 屏幕键盘不出现 | `wvkbd` 未安装或命令路径错误 | `pacman -S wvkbd`，核对 `osk_command` |
+| 中文无法输入 | `fcitx5` 未启动或环境变量被覆盖 | 检查 `ime_command`、`fcitx5 -d --replace` 是否运行；确认 `GTK_IM_MODULE`、`QT_IM_MODULE`、`XMODIFIERS` 指向 `fcitx` |
+| 中文显示为问号或方块 | 会话 locale 为 `C`/`POSIX` 或缺少 CJK 字体 | 设置 `LANG=zh_CN.UTF-8`，确认已生成 locale 并安装 `noto-fonts-cjk` |
 | 顶栏不显示 | 界面层未创建或字体加载失败 | 查看 `keynux-wm` 日志中的 `keynux-ui` 记录；顶栏常驻，窗口数变化时保持可见 |

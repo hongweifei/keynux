@@ -74,6 +74,7 @@ kx_sources = files(
   'src/input/input.c',
   'src/input/pad.c',
   'src/input/seat.c',
+  'src/input/text_input.c',
   'src/game/library.c',
   'src/ipc/ipc.c',
   'src/ui/ui.c',

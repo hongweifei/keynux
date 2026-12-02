@@ -27,6 +27,7 @@ flowchart TB
         LAYOUT["kx_layout<br/>标签与几何"]
         RC["kx_scale<br/>离屏重采样"]
         INPUT["kx_input<br/>evdev + 虚拟指针 + 和弦"]
+        IME["kx_text_input<br/>text-input-v3 ↔ input-method-v2"]
         UI["kx_ui<br/>LVGL 顶栏 / 首页 / 启动器"]
         SURF["kx_ui_surface<br/>ARGB8888 → wlr_buffer"]
         IPC["kx_ipc<br/>Unix 套接字"]
@@ -65,6 +66,7 @@ flowchart TB
 | `keynux-wm` | 会话主进程 | 合成、输入、标签管理、LVGL 桌面 UI、IPC 服务 |
 | `keynuxctl` | 一次性 | 向合成器发送控制指令，供脚本与调试使用 |
 | `wvkbd` | 按需启动 | 屏幕键盘，经 `zwp_virtual_keyboard_v1` 注入按键 |
+| `fcitx5` | 随会话启动 | 中文输入法，经 `zwp_input_method_v2` 接收状态并提交文本 |
 | 应用进程 | 按需启动 | 由 `keynux-launch` 注入环境后执行 |
 
 `kx_input` 以库的形式链接进合成器，与 seat 事件源保持同一进程。原因有两点：
@@ -86,6 +88,7 @@ flowchart TB
 | `src/input/seat.c` | 指针、键盘、输入设备与选区事件 | `wlr_seat`、`wlr_cursor` |
 | `src/input/pad.c` | 手柄设备发现、热插拔、事件解码与 `EVIOCGRAB` | evdev、inotify |
 | `src/input/input.c` | 指针积分、和弦语义、屏幕键盘 | `wlr_cursor` |
+| `src/input/text_input.c` | `text-input-v3` 与 `input-method-v2` 桥接、候选窗场景层、键盘抓取转发 | `wlr_text_input_v3`、`wlr_input_method_v2` |
 | `src/shell/xdg.c` | XDG shell、弹层、窗口装饰、XWayland | `wlr_xdg_shell`、`wlr_xwayland` |
 | `src/shell/layer.c` | layer-shell 表面与屏幕键盘图层 | `wlr_layer_shell_v1` |
 | `src/shell/view.c` | 窗口对象、生命周期、几何下发 | `kx_view` |
@@ -104,7 +107,7 @@ flowchart TB
 | `src/ipc/ipc.c` | 行式 JSON 控制接口 | `wl_event_loop` |
 | `src/ipc/ctl.c` | `keynuxctl` 命令行客户端 | Unix socket |
 
-依赖方向保持单向：`include/keynux/core.h` 仅描述共享状态，模块函数声明位于各模块同名头文件。`src/core/app.c` 是唯一装配点，按 `seat → xdg → layer` 顺序注册监听器；输入模块内部由 `pad` 负责设备、`input` 负责语义。`config` 保持独立；`device` 依赖 `config` 字段与设备树文件；`ui_surface` 依赖 wlroots 缓冲类型；`shell` 依赖窗口与布局接口，UI 通过 `ui.h` 暴露状态查询与按键消费。启动配置顺序为 `config_init → device_detect → device_apply → 系统配置 → 用户配置`。
+依赖方向保持单向：`include/keynux/core.h` 仅描述共享状态，模块函数声明位于各模块同名头文件。`src/core/app.c` 是唯一装配点，按 `seat → text_input → xdg → layer` 顺序注册监听器；输入模块内部由 `pad` 负责设备、`input` 负责语义。`config` 保持独立；`device` 依赖 `config` 字段与设备树文件；`ui_surface` 依赖 wlroots 缓冲类型；`shell` 依赖窗口与布局接口，UI 通过 `ui.h` 暴露状态查询与按键消费。启动配置顺序为 `config_init → device_detect → device_apply → 系统配置 → 用户配置`。
 
 ## 一帧的数据流
 
