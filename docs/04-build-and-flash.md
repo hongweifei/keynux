@@ -99,11 +99,11 @@ flowchart LR
 
 | 缺失部分 | 影响 | 现状 |
 | --- | --- | --- |
-| Display Engine 3.3（DE33）节点 | 无 KMS 输出 | 补丁在评审中 |
+| Display Engine 3.3（DE33）节点 | 无 KMS 输出 | 本地补丁已随 `linux-keynux` 提供，上游评审中 |
 | LCD Timing Controller（TCON） | 无 DSI 时序 | 同上 |
-| 面板节点与供电序列 | 内屏显示依赖该节点 | 需按具体面板补 DTS |
+| 面板节点与供电序列 | 内屏显示依赖该节点 | 早期批次已实机点亮；其他面板变体按具体 DTB 补 DTS |
 
-因此当前的显示验证路径是 HDMI：H700 的 HDMI 控制器在主线上可用，通过 micro-HDMI 转接可得到 640x480 或 1280x720 输出。内屏显示需要应用上述补丁并自编译内核，用 `KEYNUX_KERNEL_PKG` 装入镜像。
+因此 HDMI 仍是通用验证路径：H700 的 HDMI 控制器在主线上可用，通过 micro-HDMI 转接可得到 640x480 或 1280x720 输出。内屏需要应用上述补丁并自编译内核，用 `KEYNUX_KERNEL_PKG` 装入镜像；早期批次已经验证内屏直接点亮，rev6、SP v2 等面板变体仍需逐批确认。
 
 设备树文件由内核包提供。构建脚本遍历当前平台的机型描述，从 `/boot` 或 `/usr/lib/modules` 查找 `dtb` 与 `dtb_rev6`，去重后复制到启动分区；任一机型的设备树缺失时终止构建，避免产出无法覆盖该平台机型的镜像。内核包在运行时的安装目标是 `dtbs/<平台厂商目录>/`，`keynux-boot commit` 再从这里重建扁平 `dtbs/<dtb>` 与 `aliases`。根文件系统内的 `keynux-devices` 安装全部 `/usr/share/keynux/platforms/*.conf` 与 `/usr/share/keynux/devices/*.conf`，镜像在 `/etc/keynux/platform` 记录所用平台，启动事务只校验该平台的机型。
 

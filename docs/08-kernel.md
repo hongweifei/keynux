@@ -70,4 +70,4 @@ makepkg -A
 - rev6 与 SP v2 的显示依赖 `.panel` 数据。数据来源与再分发条件见 `packages/keynux-panel-firmware/LICENSE`；对外分发前需确认许可。
 - 当前包的 initramfs 保持为空。根分区使用 ext4，存储驱动内建；改用 LUKS、LVM 或外置 USB 根文件系统时需要补充 initramfs。
 - U-Boot 由外部提供。引导链按 `docs/04-build-and-flash.md` 的 `KEYNUX_UBOOT` 路径处理。
-- 真实 H700 验证待完成。设备树编译与包装配属于构建期验证，面板时序、背光极性与按键映射在真机上确认。
+- 早期 H700 批次已在实机验证内屏直接点亮。设备树编译与包装配属于构建期验证；rev6、SP v2 等面板变体的时序、背光极性与按键映射仍需逐批确认。
