@@ -22,6 +22,7 @@ pixman = dependency('pixman-1')
 drm = dependency('libdrm')
 freetype = dependency('freetype2', version: '>=2.10')
 math = cc.find_library('m', required: false)
+threads = dependency('threads')
 
 # LVGL 统一渲染：源码内置，按 LVGL 官方源集合静态编译。
 lvgl_root = meson.current_source_dir() / 'third_party/lvgl/src'
@@ -53,7 +54,7 @@ lvgl_dep = declare_dependency(
 )
 
 kx_deps = [wlroots, wayland_server, wayland_protocols, xkbcommon, pixman,
-  drm, freetype, lvgl_dep, math]
+  drm, freetype, lvgl_dep, math, threads]
 kx_inc = include_directories('include', 'src')
 pkg_inc = include_directories('src/pkg')
 
@@ -83,6 +84,7 @@ executable(
   dependencies: kx_deps,
   c_args: kx_cflags,
   link_args: kx_link_args,
+  export_dynamic: true,
   install: true,
 )
 

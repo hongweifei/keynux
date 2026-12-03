@@ -1,5 +1,7 @@
 #include "keynux/core.h"
 #include "keynux/app.h"
+#include "keynux/log.h"
+#include "keynux/watchdog.h"
 
 #include <getopt.h>
 #include <signal.h>
@@ -70,6 +72,15 @@ int main(int argc, char **argv) {
 	}
 
 	wlr_log_init(verbosity, NULL);
+	if (kx_log_init(NULL)) {
+		kx_log_init_wlr(verbosity);
+		kx_log_install_crash_handlers();
+		kx_log_message(WLR_INFO, "Keynux 合成器启动，版本 %s，PID %d",
+			KEYNUX_VERSION, (int)getpid());
+		kx_log_message(WLR_INFO, "日志文件 %s", kx_log_path());
+	} else {
+		fprintf(stderr, "无法创建 Keynux 日志文件，日志仅输出到标准错误\n");
+	}
 	ensure_runtime_dir();
 
 	setenv("XDG_CURRENT_DESKTOP", "Keynux", 1);
@@ -79,13 +90,21 @@ int main(int argc, char **argv) {
 
 	struct kx_server *server = kx_server_create(config_path, headless, nested);
 	if (server == NULL) {
+		kx_log_message(WLR_ERROR, "合成器初始化失败，配置文件 %s",
+			config_path);
 		return 1;
 	}
 	running_server = server;
+	kx_watchdog_start();
 
 	struct wl_event_loop *loop = wl_display_get_event_loop(server->display);
 	wl_event_loop_add_signal(loop, SIGINT, handle_term_signal, NULL);
 	wl_event_loop_add_signal(loop, SIGTERM, handle_term_signal, NULL);
 
-	return kx_server_run(server) ? 0 : 1;
+	bool result = kx_server_run(server);
+	kx_watchdog_stop();
+	kx_log_message(WLR_INFO, "Keynux 合成器退出，结果 %s",
+		result ? "正常" : "失败");
+	kx_log_shutdown();
+	return result ? 0 : 1;
 }

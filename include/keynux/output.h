@@ -1,6 +1,7 @@
 /* 输出对象：每块屏幕拥有独立工作区、桌面界面与活动窗口 */
 #pragma once
 
+#include <stdint.h>
 #include <wayland-server-core.h>
 
 struct kx_server;
@@ -23,6 +24,7 @@ struct kx_output {
 
 	bool primary;
 	bool enabled;
+	uint64_t last_commit_error_ms;
 
 	struct wl_list views; /* kx_view.output_link */
 	struct kx_view *active;

@@ -4,6 +4,7 @@
 #include "keynux/ui.h"
 #include "keynux/output.h"
 #include "keynux/view.h"
+#include "keynux/watchdog.h"
 
 #include <wlr/backend/wayland.h>
 
@@ -54,6 +55,12 @@ struct kx_view *kx_output_view_at_index(struct kx_output *output, int index) {
 	return NULL;
 }
 
+static uint64_t monotonic_ms(void) {
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+}
+
 static void handle_output_frame(struct wl_listener *listener, void *data) {
 	struct kx_output *output = wl_container_of(listener, output, frame);
 	struct wlr_scene_output *scene_output = output->scene_output;
@@ -61,7 +68,22 @@ static void handle_output_frame(struct wl_listener *listener, void *data) {
 		return;
 	}
 
-	wlr_scene_output_commit(scene_output, NULL);
+	if (!wlr_scene_output_commit(scene_output, NULL)) {
+		uint64_t now = monotonic_ms();
+		if (output->last_commit_error_ms == 0 ||
+				now - output->last_commit_error_ms >= 1000) {
+			wlr_log(WLR_ERROR, "输出 %s 提交帧失败",
+				output->output->name);
+			output->last_commit_error_ms = now;
+		}
+		kx_watchdog_commit(false);
+		return;
+	}
+	if (output->last_commit_error_ms != 0) {
+		wlr_log(WLR_INFO, "输出 %s 帧提交恢复", output->output->name);
+		output->last_commit_error_ms = 0;
+	}
+	kx_watchdog_commit(true);
 
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);

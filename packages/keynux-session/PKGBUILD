@@ -1,6 +1,6 @@
 pkgname=keynux-session
 pkgver=0.4.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Keynux 会话脚本、配置与应用画像"
 arch=('any')
 url="https://keynux.invalid"
@@ -38,4 +38,8 @@ package() {
     "$pkgdir/etc/keynux/apps/htoprc"
   install -Dm644 "$KEYNUX_SRC/data/session/keynux.service" \
     "$pkgdir/usr/lib/systemd/system/keynux.service"
+  install -Dm644 "$KEYNUX_SRC/data/system/journald-keynux.conf" \
+    "$pkgdir/etc/systemd/journald.conf.d/90-keynux.conf"
+  install -Dm644 "$KEYNUX_SRC/data/system/keynux-tmpfiles.conf" \
+    "$pkgdir/usr/lib/tmpfiles.d/keynux.conf"
 }

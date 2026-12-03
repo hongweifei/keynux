@@ -4,6 +4,7 @@ After=seatd.service systemd-user-sessions.service keynux-pkgd.service keynux-boo
 Wants=seatd.service keynux-pkgd.service keynux-boot-recover.service
 Conflicts=getty@tty1.service
 Before=graphical.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -14,10 +15,11 @@ TTYReset=yes
 TTYVHangup=yes
 Environment=XDG_RUNTIME_DIR=/run/user/%U
 Environment=KEYNUX_CONFIG=/etc/keynux/keynux.conf
+SyslogIdentifier=keynux-wm
 ExecStartPre=+/usr/bin/keynux-prepare-dev
 ExecStart=/usr/bin/keynux-session
 Restart=always
-RestartSec=2
+RestartSec=3
 KillMode=mixed
 
 [Install]

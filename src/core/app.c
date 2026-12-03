@@ -9,11 +9,13 @@
 #include "keynux/layout.h"
 #include "keynux/layer.h"
 #include "keynux/library.h"
+#include "keynux/log.h"
 #include "keynux/output.h"
 #include "keynux/power.h"
 #include "keynux/seat.h"
 #include "keynux/text_input.h"
 #include "keynux/ui.h"
+#include "keynux/watchdog.h"
 #include "keynux/xdg.h"
 
 #include <signal.h>
@@ -44,6 +46,7 @@
 
 static int handle_ui_timer(void *data) {
 	struct kx_server *server = data;
+	kx_watchdog_tick();
 	kx_ui_tick(server);
 	return 0;
 }

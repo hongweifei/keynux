@@ -6,4 +6,6 @@ kx_core_sources = files(
   'device.c',
   'power.c',
   'snapshot.c',
+  'log.c',
+  'watchdog.c',
 )

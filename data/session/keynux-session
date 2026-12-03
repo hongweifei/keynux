@@ -51,6 +51,34 @@ export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
 
 CONFIG="${KEYNUX_CONFIG:-/etc/keynux/keynux.conf}"
 
+# 运行日志：写入用户状态目录，避免依赖 journald 的易失缓冲区。
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/keynux"
+mkdir -p "$STATE_DIR"
+export KEYNUX_LOG="${KEYNUX_LOG:-$STATE_DIR/keynux-wm.log}"
+SESSION_LOG="$STATE_DIR/session.log"
+ulimit -c unlimited 2>/dev/null || true
+if [ -f "$SESSION_LOG" ] &&
+		[ "$(wc -c < "$SESSION_LOG")" -gt 1048576 ]; then
+	mv -f "$SESSION_LOG" "$SESSION_LOG.1"
+fi
+
+{
+	printf '\n===== %s 启动会话 =====\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+	printf '内核：%s\n' "$(uname -a)"
+	printf '命令行：%s\n' "$(cat /proc/cmdline 2>/dev/null || true)"
+	for status in /sys/class/drm/card*/status; do
+		[ -r "$status" ] || continue
+		printf 'DRM %s：%s\n' "$status" "$(cat "$status")"
+	done
+	dmesg 2>/dev/null | tail -n 120
+} >> "$SESSION_LOG" 2>&1
+
+# H700 的 Panfrost 在部分批次上会在首帧后失去提交能力。默认走软件合成，
+# 需要硬件加速时由用户显式设置 WLR_RENDERER。
+if [ -z "${WLR_RENDERER:-}" ]; then
+	export WLR_RENDERER=pixman
+fi
+
 # 启动用户级音频服务（若启用）
 if command -v pipewire >/dev/null 2>&1; then
 	pipewire >/dev/null 2>&1 &
