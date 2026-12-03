@@ -32,6 +32,7 @@ HOME="$RUNTIME/home"
 export HOME
 mkdir -p "$HOME"
 LOG="$RUNTIME/wm.log"
+WM_LOG="$HOME/.local/state/keynux/keynux-wm.log"
 CONF="$RUNTIME/keynux.conf"
 SOCKET="$RUNTIME/keynux-wayland-0.sock"
 POWER="$RUNTIME/power_supply"
@@ -382,6 +383,12 @@ if grep -qE "Assertion|Segmentation fault" "$LOG"; then
 	grep -nE "Assertion|Segmentation fault" "$LOG" | head -5
 else
 	ok "日志无断言与段错误"
+fi
+
+if [ -s "$WM_LOG" ] && grep -q "Keynux 合成器启动" "$WM_LOG"; then
+	ok "独立运行日志已写入"
+else
+	bad "独立运行日志已写入（$WM_LOG）"
 fi
 
 printf '\n通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"

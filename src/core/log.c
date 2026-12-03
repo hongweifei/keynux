@@ -132,6 +132,7 @@ static void log_line(enum wlr_log_importance importance,
 	if (log_fd >= 0) {
 		write_all(log_fd, line, (size_t)length);
 	}
+	write_all(STDERR_FILENO, line, (size_t)length);
 	pthread_mutex_unlock(&log_mutex);
 }
 
