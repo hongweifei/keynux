@@ -234,8 +234,20 @@ remove_optional_features() {
   if [ -d "$ROOT/roms" ] && [ ! -L "$ROOT/roms" ]; then
     rm -rf "$ROOT/roms/ports/PortMaster" "$ROOT/roms/ports/oldbits-hub"
     rm -f "$ROOT/roms/ports/OldBits Hub.sh"
-    rmdir "$ROOT/roms/ports" "$ROOT/roms/oldbits" 2>/dev/null || true
+    rm -rf "$ROOT/roms/oldbits"
+    rm -f "$ROOT/roms/ports/gamelist.xml" \
+      "$ROOT/roms/ports/images/OldBits Hub-image.png"
+    rmdir "$ROOT/roms/ports/images" "$ROOT/roms/ports/autoinstall" \
+      "$ROOT/roms/ports" 2>/dev/null || true
   fi
+  # 可选功能安装时带入、且不被基础系统依赖的 SDL 运行库。
+  local dependency
+  for dependency in sdl2_image sdl2_ttf sdl2_mixer; do
+    if arch-chroot "$ROOT" pacman -Q "$dependency" >/dev/null 2>&1; then
+      arch-chroot "$ROOT" pacman -Rns --noconfirm "$dependency" ||
+        log "保留被其他包依赖的 $dependency"
+    fi
+  done
 }
 
 create_user() {
