@@ -1,8 +1,8 @@
 post_install() {
   install -d -o keynux -g keynux /roms/ports /roms/oldbits
   if python3 /usr/lib/keynux/oldbits-install.py /roms/ports /roms/oldbits; then
-    chown -R keynux:keynux /roms/ports/oldbits-hub
-    chown keynux:keynux "/roms/ports/OldBits Hub.sh" /roms/oldbits
+    chown -R keynux:keynux /roms/ports/oldbits-hub || true
+    chown keynux:keynux "/roms/ports/OldBits Hub.sh" /roms/oldbits || true
   fi
 }
 

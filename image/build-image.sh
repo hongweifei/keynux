@@ -224,14 +224,17 @@ remove_optional_features() {
     fi
   done
   if [ "${#present[@]}" -gt 0 ]; then
-    # 旧 rootfs 中的 keynux-network 仍依赖这些包；先忽略依赖移除，
-    # 随后 build_packages 会安装不再依赖可选功能的版本。
-    arch-chroot "$ROOT" pacman -Rdd --noconfirm "${present[@]}"
+    # 先按依赖关系卸载，清掉测试或旧镜像留下的 SDL、Python 等可选依赖；
+    # 若旧 rootfs 存在反向依赖，再退回忽略依赖卸载。
+    if ! arch-chroot "$ROOT" pacman -Rns --noconfirm "${present[@]}"; then
+      arch-chroot "$ROOT" pacman -Rdd --noconfirm "${present[@]}"
+    fi
   fi
   # 构建根文件系统不应携带用户按需下载的游戏移植运行库。
   if [ -d "$ROOT/roms" ] && [ ! -L "$ROOT/roms" ]; then
     rm -rf "$ROOT/roms/ports/PortMaster" "$ROOT/roms/ports/oldbits-hub"
     rm -f "$ROOT/roms/ports/OldBits Hub.sh"
+    rmdir "$ROOT/roms/ports" "$ROOT/roms/oldbits" 2>/dev/null || true
   fi
 }
 
