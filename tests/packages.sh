@@ -63,6 +63,7 @@ check "元包不再依赖 Tailscale" "$(grep -c "'tailscale'" "$PKGS/keynux-meta
 check "元包不再依赖 EasyTier" "$(grep -c "'easytier'" "$PKGS/keynux-meta/PKGBUILD" || true)" "0"
 check "镜像基础安装不含可选功能" "$(grep -c 'moonlight-qt qt6-wayland tailscale easytier' "$ROOT/image/build-image.sh" || true)" "0"
 check "镜像基础安装不含 BlueZ" "$(grep -c 'iwd bluez' "$ROOT/image/build-image.sh" || true)" "0"
+check "镜像不启用蓝牙服务" "$(grep -cE 'systemctl enable.*bluetooth|add-wants.*bluetooth' "$ROOT/image/build-image.sh" || true)" "0"
 check "镜像构建清理可选功能" "$(grep -c 'remove_optional_features' "$ROOT/image/build-image.sh" || true)" "2"
 check "Tailscale 归入增强功能" "$(grep -c '^category=增强$' "$ROOT/data/apps/tailnet.app" || true)" "1"
 check "EasyTier 归入增强功能" "$(grep -c '^category=增强$' "$ROOT/data/apps/easytier.app" || true)" "1"

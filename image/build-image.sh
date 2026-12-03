@@ -354,8 +354,7 @@ EOF
     hwclock --systohc || true
     echo keynux > /etc/hostname
     printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 keynux\n' > /etc/hosts
-    systemctl enable seatd iwd systemd-timesyncd systemd-resolved bluetooth keynux-pkgd keynux-swap keynux-boot-recover
-    systemctl add-wants multi-user.target bluetooth.service
+    systemctl enable seatd iwd systemd-timesyncd systemd-resolved keynux-pkgd keynux-swap keynux-boot-recover
     ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
     systemctl disable getty@${PLATFORM_BOOT_CONSOLE}.service || true
     systemctl enable keynux.service
