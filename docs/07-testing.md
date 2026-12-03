@@ -64,7 +64,7 @@ sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共�
 
 `tests/device-profiles.sh` 验证 51 项：平台 id 与文件名一致、平台字段完整、分区与引导偏移为整数、卷标符合 FAT 限制、内核与面板源码目录存在；机型 id 唯一、必填字段完整、不包含平台字段、`platform` 可解析、厂商目录从平台继承、DTS 与面板固件存在、别名均为 DTB，以及四个机型的摇杆标记。
 
-`tests/packages.sh` 验证 88 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-cli` 的入口与桌面项安装、`keynux-network` 的 Tailscale 与 EasyTier 命令、可选依赖、服务单元与桌面项、蓝牙包的 BlueZ 依赖与配置安装、增强功能分类与显式顺序、PortMaster 与 OldBits Hub 的游戏分类与本地仓库打包、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序与可选功能清理、更新清单与状态查询。
+`tests/packages.sh` 验证 90 项：拆分包的定义与旧包替换约束、`keynux-boot` 包内容与 `keynux-devices` 依赖、`keynux-cli` 的入口与桌面项安装、`keynux-network` 的 Tailscale 与 EasyTier 命令、可选依赖、服务单元与桌面项、蓝牙包的 BlueZ 依赖与配置安装、增强功能分类与显式顺序、PortMaster 与 OldBits Hub 的游戏分类与本地仓库打包、`keynux-devices` 安装平台与机型描述、`keynux-system` 元包依赖与组成清单、各包安装内容、镜像构建顺序与可选功能清理、更新清单与状态查询。
 
 `tests/package-manager.sh` 验证 26 项：清单分类、`order` 排序与附加依赖输出、安装与卸载、安装与更新前刷新索引、单次 16 个包、全部更新与按包名更新、核心包与未安装包的更新拒绝、非法包名与仓库缺失、并发保护、搜索、刷新与断连。
 

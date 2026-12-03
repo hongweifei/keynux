@@ -57,6 +57,8 @@ check "蓝牙包安装服务覆盖" "$(grep -c '20-keynux-config.conf' "$PKGS/bl
 check "蓝牙包启用服务" "$(grep -c 'multi-user.target.wants/bluetooth.service' "$PKGS/bluez-keynux/PKGBUILD" || true)" "1"
 check "蓝牙包声明 BlueZ 依赖" "$(grep -c "depends=('bluez' 'bluez-utils'" "$PKGS/bluez-keynux/PKGBUILD" || true)" "1"
 check "蓝牙归入增强功能" "$(grep -c '^category=增强$' "$ROOT/data/apps/bluetooth.app" || true)" "1"
+check "蓝牙应用使用本地仓库包" "$(grep -c '^package=bluez-keynux$' "$ROOT/data/apps/bluetooth.app" || true)" "1"
+check "蓝牙显示名称为蓝牙" "$(grep -c '^name=蓝牙$' "$ROOT/data/apps/bluetooth.app" || true)" "1"
 check "蓝牙使用显式顺序" "$(grep -c '^order=40$' "$ROOT/data/apps/bluetooth.app" || true)" "1"
 check "服务登记表包含蓝牙" "$(grep -c '^bluetooth|蓝牙|bluetooth.service|bluez-keynux|' "$ROOT/data/network/services.conf" || true)" "1"
 check "元包不再依赖 Tailscale" "$(grep -c "'tailscale'" "$PKGS/keynux-meta/PKGBUILD" || true)" "0"
