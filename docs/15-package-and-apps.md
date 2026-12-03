@@ -148,7 +148,7 @@ order=100
 
 “增强”分类收录不进入基础镜像的应用：Tailscale、EasyTier 与 Moonlight 分别使用 `order=10`、`20`、`30`，保证 `tailnet` 始终排在 `easytier` 前面。基础镜像只保留系统运行必需的组件，这三个包由用户在应用管理中按需安装；Moonlight 通过 `requires=qt6-wayland` 一并安装 Wayland 平台插件。安装时从当前软件仓库取得版本，后续通过 `keynux-pkg upgrade` 或界面“更新”入口升级。
 
-“游戏”分类新增 PortMaster 与 OldBits Hub，分别使用 `order=40`、`50`。两者通过本地 `[keynux]` 仓库提供集成包，包内只有启动器、桌面项与官方发行包下载器，不包含游戏移植运行库或闭源程序本体。用户在应用管理安装后，`post_install` 从官方渠道下载发行包；下载失败时包仍保持已安装，首次启动会重试。PortMaster 运行在 `/roms/ports/PortMaster`，OldBits Hub 运行在 `/roms/ports/oldbits-hub`，游戏放在 `/roms/oldbits`。两个包依赖 Python 3；PortMaster 另外依赖 `sdl2-compat`（提供 SDL2 ABI）、SDL2_image、SDL2_ttf 与 SDL2_mixer，这些依赖只在安装该应用时进入系统。
+“游戏”分类新增 PortMaster 与 OldBits Hub，分别使用 `order=40`、`50`。两者通过本地 `[keynux]` 仓库提供集成包，包内只有启动器、桌面项与官方发行包下载器，不包含游戏移植运行库或闭源程序本体。用户在应用管理安装后，`post_install` 从官方渠道下载发行包；下载失败时包仍保持已安装，首次启动会重试。PortMaster 运行在 `/roms/ports/PortMaster`，OldBits Hub 运行在 `/roms/ports/oldbits-hub`，游戏放在 `/roms/oldbits`。两个包声明依赖 Python 3；基础镜像已通过 `gdb`、`meson` 等开发包包含 Python，安装这两个应用通常不会新增 Python。PortMaster 另外依赖 `sdl2-compat`（提供 SDL2 ABI）、SDL2_image、SDL2_ttf 与 SDL2_mixer，这些 SDL 依赖只在安装该应用时进入系统。
 
 新增应用只需放入 `.app` 文件并重新打包 `keynux-pkg`。卸载权限以清单为准，清单之外的包不会被图形界面删除。
 
@@ -184,7 +184,7 @@ order=100
 
 同一包安装 `keynux-pkgd.service` 与 `data/apps/*.app`。`keynux-meta` 依赖 `keynux-pkg`，镜像构建列表包含该包，并在构建阶段 `systemctl enable keynux-pkgd`。`keynux.service` 通过 `Wants` 与 `After` 依赖软件包服务，服务启动失败时图形会话仍可进入，应用管理显示不可用。
 
-镜像构建把 `portmaster` 与 `oldbits-hub` 的 `makepkg` 产物写入 `/var/lib/keynux/repo`，通过 `repo-add` 生成本地仓库，并在 `/etc/pacman.conf` 登记 `[keynux]`。这两个包不执行 `pacman -U`，因此基础镜像只有仓库元数据，没有启动器、Python 依赖或游戏移植运行库；应用管理安装时由 pacman 解析依赖并取包。`remove_optional_features()` 会在复用旧 rootfs 时删除这两个包及其已下载的 `/roms/ports` 内容，保证输出镜像保持基础状态。
+镜像构建把 `portmaster` 与 `oldbits-hub` 的 `makepkg` 产物写入 `/var/lib/keynux/repo`，通过 `repo-add` 生成本地仓库，并在 `/etc/pacman.conf` 登记 `[keynux]`。这两个包不执行 `pacman -U`，因此基础镜像只有仓库元数据，没有启动器与游戏移植运行库；Python 由基础镜像的开发包提供，SDL 依赖不进入基础镜像。应用管理安装时由 pacman 解析依赖并取包。`remove_optional_features()` 会在复用旧 rootfs 时删除这两个包及其已下载的 `/roms/ports` 内容，并清理测试安装可能留下的 SDL 依赖与 `/roms` 游戏目录，保证输出镜像保持基础状态。
 
 ## 验收
 
