@@ -75,7 +75,7 @@ p1 在镜像中写入 `Image`、`dtbs/` 与 `extlinux/`，在运行时通过 `/e
 LABEL keynux
   LINUX /Image
   FDTDIR /dtbs
-  APPEND root=PARTUUID=<分区 UUID> rw rootwait quiet loglevel=4 console=<平台 console>
+  APPEND root=PARTUUID=<分区 UUID> rw rootwait loglevel=7 console=<平台 console>
 ```
 
 启动分区同时提供 `dtbs/<DTB>` 与 `dtbs/<平台厂商目录>/<DTB>`。每个机型描述的 `aliases` 列出 U-Boot 回退文件名，构建时在扁平与厂商目录各复制一份；当前 H700 机型的别名形如 `sun50i-h700-<机型>.dtb` 与 `sun50i-h700-anbernic-<机型>.dtb`。装配逻辑从平台描述读取厂商目录，不包含平台名称。

@@ -96,7 +96,7 @@ WVKBD=/path/to/wvkbd-mobintl WTYPE=/path/to/wtype tests/smoke.sh
 
 `wtype` 用于通过 `zwp_virtual_keyboard_v1` 注入实体键盘快捷键，缺失时跳过对应断言；`wvkbd` 缺失时跳过屏幕键盘断言。
 
-覆盖 74 项：
+覆盖 73 项：
 
 | 分组 | 断言 |
 | --- | --- |

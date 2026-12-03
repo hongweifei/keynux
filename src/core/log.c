@@ -131,6 +131,9 @@ static void log_line(enum wlr_log_importance importance,
 	pthread_mutex_lock(&log_mutex);
 	if (log_fd >= 0) {
 		write_all(log_fd, line, (size_t)length);
+		if (importance <= WLR_ERROR) {
+			fdatasync(log_fd);
+		}
 	}
 	write_all(STDERR_FILENO, line, (size_t)length);
 	pthread_mutex_unlock(&log_mutex);

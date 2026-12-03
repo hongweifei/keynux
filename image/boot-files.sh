@@ -133,7 +133,7 @@ TIMEOUT 0
 LABEL keynux
   LINUX /Image
   FDTDIR /dtbs
-  APPEND root=PARTUUID=$uuid rw rootwait quiet loglevel=4 console=$console
+  APPEND root=PARTUUID=$uuid rw rootwait loglevel=7 console=$console
 EOF
 }
 

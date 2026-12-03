@@ -44,8 +44,12 @@ static void *watchdog_main(void *data) {
 		if (tick != 0 && now - tick > (uint64_t)watchdog_timeout_ms) {
 			watchdog_fail("主循环超过阈值没有推进");
 		}
+		bool seen = atomic_load(&frame_seen);
 		uint64_t frame = atomic_load(&last_frame_ms);
-		if (atomic_load(&frame_seen) && frame != 0 &&
+		if (!seen && now - started > (uint64_t)watchdog_timeout_ms + 15000) {
+			watchdog_fail("启动后没有成功提交帧");
+		}
+		if (seen && frame != 0 &&
 				now - frame > (uint64_t)watchdog_timeout_ms) {
 			watchdog_fail("帧提交超过阈值没有成功");
 		}

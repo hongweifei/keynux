@@ -37,7 +37,7 @@ flowchart TB
 LABEL keynux
   LINUX /Image
   FDTDIR /dtbs
-  APPEND root=PARTUUID=<分区 UUID> rw rootwait quiet loglevel=4 console=<平台 console>
+  APPEND root=PARTUUID=<分区 UUID> rw rootwait loglevel=7 console=<平台 console>
 ```
 
 镜像不写 `/etc/keynux/device`。该文件仍可用于调试时强制指定机型，正式启动以设备树标识为准。

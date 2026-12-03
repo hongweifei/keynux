@@ -212,6 +212,7 @@ sh tests/image-build.sh
 | `docs/19-cli.md` | 产品命令行入口、总览字段、诊断规则、路径覆盖与打包 |
 | `docs/20-streaming.md` | Moonlight 串流、Sunshine 配对、参数、输入与故障排查 |
 | `docs/21-netmesh.md` | Tailscale 与 EasyTier 异地组网、配置、Moonlight 地址与安全边界 |
+| `docs/22-logging.md` | 会话日志、合成器日志、崩溃回栈、渲染看门狗与 journal 持久化 |
 
 ## 已知边界
 

@@ -73,6 +73,48 @@ fi
 	dmesg 2>/dev/null | tail -n 120
 } >> "$SESSION_LOG" 2>&1
 
+# systemd-backlight 可能把上次关机时的 0 亮度恢复到本次启动，表现为
+# 内核与合成器都正常、屏幕始终不亮。这里只在亮度为 0 时恢复到最大值，
+# 不覆盖用户设置的非零亮度。
+for backlight in /sys/class/backlight/*; do
+	[ -w "$backlight/brightness" ] || continue
+	current=$(cat "$backlight/brightness" 2>/dev/null || echo 0)
+	max=$(cat "$backlight/max_brightness" 2>/dev/null || echo 1)
+	if [ "$current" = 0 ]; then
+		printf '%s 背光 %s 亮度为 0，恢复到 %s\n' \
+			"$(date '+%Y-%m-%d %H:%M:%S')" "$(basename "$backlight")" "$max" \
+			>> "$SESSION_LOG"
+		printf '%s' "$max" > "$backlight/brightness" 2>/dev/null || true
+	fi
+	if [ -w "$backlight/bl_power" ] &&
+			[ "$(cat "$backlight/bl_power" 2>/dev/null || echo 0)" != 0 ]; then
+		printf '0' > "$backlight/bl_power" 2>/dev/null || true
+	fi
+done
+
+# 背光与连接器状态在会话期间可能被 systemd-backlight、面板供电或 GPU
+# 热插拔改变。只在值变化时记录，既能在黑屏后定位变化时刻，也避免刷盘。
+session_pid=$$
+(
+	last=
+	while kill -0 "$session_pid" 2>/dev/null; do
+		now=
+		for backlight in /sys/class/backlight/*; do
+			[ -r "$backlight/brightness" ] || continue
+			now="$now$(basename "$backlight") brightness=$(cat "$backlight/brightness" 2>/dev/null) power=$(cat "$backlight/bl_power" 2>/dev/null); "
+		done
+		for status in /sys/class/drm/card*/status; do
+			[ -r "$status" ] || continue
+			now="$now$(basename "$(dirname "$status")")=$(cat "$status" 2>/dev/null); "
+		done
+		if [ "$now" != "$last" ]; then
+			printf '%s 状态 %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$now" >> "$SESSION_LOG"
+			last=$now
+		fi
+		sleep 2
+	done
+) &
+
 # H700 的 Panfrost 在部分批次上会在首帧后失去提交能力。默认走软件合成，
 # 需要硬件加速时由用户显式设置 WLR_RENDERER。
 if [ -z "${WLR_RENDERER:-}" ]; then
