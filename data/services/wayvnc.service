@@ -1,0 +1,17 @@
+[Unit]
+Description=Keynux WayVNC 远程桌面
+After=keynux.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=keynux
+Group=keynux
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=WAYLAND_DISPLAY=wayland-0
+ExecStart=/usr/bin/wayvnc 127.0.0.1 5900
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

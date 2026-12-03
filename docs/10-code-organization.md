@@ -22,7 +22,8 @@ data/cli/             产品命令行入口、状态汇总、运行诊断与桌�
 data/swap/            zram 与磁盘交换脚本、配置、sysctl 与 systemd 单元
 data/apps/            应用清单（.app）
 data/pkg/             软件包服务 systemd 单元
-data/network/         iwd、BlueZ、UHID 配置
+data/network/         蓝牙与 iwd 配置、Tailscale 与 EasyTier 命令、服务登记表与 keynux-service
+data/services/        Samba、VNC、DLNA 的服务配置与 systemd 单元
 data/power/           logind 电源键策略与 polkit 规则
 data/platforms/       平台描述：架构、根文件系统、内核包、分区几何、卷标与引导偏移
 data/devices/         机型描述：平台引用、DTB、面板、摇杆、分辨率与指针参数

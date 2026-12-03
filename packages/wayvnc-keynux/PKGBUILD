@@ -1,0 +1,16 @@
+# WayVNC 服务集成：在 Keynux Wayland 会话内提供本机 VNC，由应用管理按需安装。
+pkgname=wayvnc-keynux
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux WayVNC 远程桌面服务"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('wayvnc' 'systemd')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm644 "$KEYNUX_SRC/data/services/wayvnc.service" \
+    "$pkgdir/usr/lib/systemd/system/wayvnc.service"
+}

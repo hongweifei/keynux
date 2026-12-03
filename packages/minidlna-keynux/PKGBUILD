@@ -1,0 +1,19 @@
+# MiniDLNA 服务集成：共享 /roms 媒体目录，由应用管理按需安装。
+pkgname=minidlna-keynux
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux DLNA 媒体共享配置"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('minidlna' 'systemd')
+backup=('etc/keynux/minidlna.conf')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm644 "$KEYNUX_SRC/data/services/minidlna.conf" \
+    "$pkgdir/etc/keynux/minidlna.conf"
+  install -Dm644 "$KEYNUX_SRC/data/services/minidlna.service.d.conf" \
+    "$pkgdir/etc/systemd/system/minidlna.service.d/10-keynux-config.conf"
+}

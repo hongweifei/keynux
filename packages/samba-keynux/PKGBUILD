@@ -1,0 +1,17 @@
+# Samba 服务集成：提供 Keynux 默认共享配置，由应用管理按需安装。
+pkgname=samba-keynux
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux Samba 共享配置"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('samba')
+backup=('etc/samba/smb.conf')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm644 "$KEYNUX_SRC/data/services/smb.conf" \
+    "$pkgdir/etc/samba/smb.conf"
+}

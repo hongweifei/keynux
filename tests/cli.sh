@@ -97,7 +97,7 @@ cat > "$BIN/keynux-service" <<'EOF'
 #!/bin/sh
 if [ "${1:-}" = "--plain" ] && [ "${2:-}" = "list" ]; then
 	printf 'ssh\tSSH\t22\tsshd.service\t1\t1\t1\t远程终端登录\n'
-	printf 'samba\tSamba\t445\tsmbd.service\t1\t0\t0\t局域网文件共享\n'
+	printf 'samba\tSamba\t445\tsmb.service\t1\t0\t0\t局域网文件共享\n'
 	printf 'vnc\tVNC\t5900\twayvnc.service\t0\t0\t0\t远程桌面\n'
 	printf 'dlna\tDLNA\t8200\tminidlna.service\t1\t0\t0\t媒体共享\n'
 	printf 'tailscale\tTailscale\t41641\ttailscaled.service\t1\t0\t0\t异地组网\n'

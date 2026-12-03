@@ -19,7 +19,7 @@ LOG="$WORK/systemctl.log"
 PROGRAM="$WORK/systemctl"
 mkdir -p "$UNITS"
 : > "$UNITS/sshd.service"
-: > "$UNITS/smbd.service"
+: > "$UNITS/smb.service"
 : > "$UNITS/standard.target"
 : > "$UNITS/tailscaled.service"
 : > "$UNITS/easytier.service"
@@ -99,7 +99,7 @@ check "说明字段保留空格" \
 
 printf '== 启停与开机自启\n'
 run start samba >/dev/null
-check "start 写入 systemctl" "$(tail -1 "$LOG")" "start smbd.service"
+check "start 写入 systemctl" "$(tail -1 "$LOG")" "start smb.service"
 check "Samba 启动后运行" \
 	"$(run --plain status samba | awk -F '\t' '{ print $6 }')" "1"
 run disable ssh >/dev/null

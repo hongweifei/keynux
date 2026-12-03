@@ -7,9 +7,9 @@ Keynux 用一张系统级登记表管理常用的网络与蓝牙服务。图形�
 | 编号 | 服务 | systemd 单元 | 软件包 | 端口 | 用途 |
 | --- | --- | --- | --- | --- | --- |
 | `ssh` | SSH | `sshd.service` | `openssh` | 22 | 远程终端登录 |
-| `samba` | Samba | `smbd.service` | `samba` | 445 | 局域网文件共享 |
-| `vnc` | VNC | `wayvnc.service` | `wayvnc` | 5900 | 远程桌面 |
-| `dlna` | DLNA | `minidlna.service` | `minidlna` | 8200 | 媒体共享 |
+| `samba` | Samba | `smb.service` | `samba-keynux` | 445 | 局域网文件共享 |
+| `vnc` | VNC | `wayvnc.service` | `wayvnc-keynux` | 5900 | 远程桌面 |
+| `dlna` | DLNA | `minidlna.service` | `minidlna-keynux` | 8200 | 媒体共享 |
 | `tailscale` | Tailscale | `tailscaled.service` | `tailscale` | 41641 | 异地组网 |
 | `easytier` | EasyTier | `easytier.service` | `easytier` | 11010 | 异地组网 |
 | `bluetooth` | 蓝牙 | `bluetooth.service` | `bluez-keynux` | - | 蓝牙设备 |
@@ -19,6 +19,35 @@ Keynux 用一张系统级登记表管理常用的网络与蓝牙服务。图形�
 Tailscale 与 EasyTier 在登记表中只负责守护进程的启停与开机自启；两个包属于“增强”分类，未安装时服务页把对应项显示为不可用。Tailscale 的登录、地址与断开由 `keynux-tailnet` 完成，EasyTier 的网络名称、密码、共享节点、地址与重连由 `keynux-easytier` 完成。完整流程见 `docs/21-netmesh.md`。
 
 蓝牙同样属于“增强”分类，由 `bluez-keynux` 提供 `bluetooth.service`、`keynux-bt`、控制器配置与 UHID 模块。未安装时服务页显示“未安装”和包名；安装后无需重启桌面，按 X 刷新即可读取服务状态。蓝牙控制器与设备的管理由 `keynux-bt` 完成，`keynux bluetooth` 是产品入口。
+
+## 文件共享、远程桌面与媒体共享
+
+Samba、VNC、DLNA 的基础软件包不随镜像安装，应用管理中的“Samba 共享”“VNC 远程桌面”“DLNA 媒体共享”分别安装 `samba-keynux`、`wayvnc-keynux`、`minidlna-keynux`。三个集成包依赖对应的 Arch 官方包，并提供 Keynux 的配置与 systemd 单元。
+
+| 集成包 | 依赖 | 提供 | 默认行为 |
+| --- | --- | --- | --- |
+| `samba-keynux` | `samba` | `/etc/samba/smb.conf` | 共享当前用户的 `/home/%U`，写入需要认证 |
+| `wayvnc-keynux` | `wayvnc`、`systemd` | `/usr/lib/systemd/system/wayvnc.service` | 在 `127.0.0.1:5900` 提供 VNC |
+| `minidlna-keynux` | `minidlna`、`systemd` | `/etc/keynux/minidlna.conf`、`minidlna.service` 覆盖 | 以只读方式共享 `/roms` |
+
+Samba 的共享需要单独设置 Samba 密码，系统账户密码不会自动同步：
+
+```sh
+sudo smbpasswd -a keynux
+```
+
+默认共享名为 `keynux`，路径是 `/home/keynux`，只有 `keynux` 账户可读写，来宾访问被拒绝。需要调整共享目录、权限或增加用户时，编辑 `/etc/samba/smb.conf` 后执行 `sudo systemctl restart smb.service`。
+
+WayVNC 只监听回环地址，VNC 协议本身不设置密码，局域网设备无法直接连接。远程访问先建立 SSH 隧道，再用 VNC 客户端连接本机 5900 端口：
+
+```sh
+ssh -L 5900:127.0.0.1:5900 keynux@<设备地址>
+vncviewer 127.0.0.1:5900
+```
+
+`wayvnc.service` 以 `keynux` 用户连接 `/run/user/1000/wayland-0`，在桌面会话启动后运行；停止服务即关闭远程桌面。需要局域网直连时，应自行修改单元中的监听地址，并配置 `enable_auth`、证书与密码，或改用 `enable_pam`。
+
+MiniDLNA 只索引 `/roms`，不共享 `/home`，媒体库缓存位于 `/var/cache/minidlna`。默认服务名为 `Keynux`，端口 8200；电视或播放器通过 DLNA 发现后即可浏览 `/roms` 下的音频、视频与图片。修改 `/etc/keynux/minidlna.conf` 后执行 `sudo systemctl restart minidlna.service`，首次索引大目录需要等待扫描完成。
 
 ## 权限边界
 
@@ -100,6 +129,13 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 | `data/network/keynux-tailnet` | Tailscale 登录、状态与地址查询 |
 | `data/network/keynux-easytier` | EasyTier 配置、状态与地址查询 |
 | `packages/bluez-keynux/PKGBUILD` | 蓝牙前端、控制器配置、UHID 与服务启用 |
+| `packages/samba-keynux/PKGBUILD` | Samba 共享配置集成包 |
+| `packages/wayvnc-keynux/PKGBUILD` | WayVNC 系统级服务单元集成包 |
+| `packages/minidlna-keynux/PKGBUILD` | MiniDLNA 配置与服务覆盖集成包 |
+| `data/services/smb.conf` | Samba 共享配置 |
+| `data/services/wayvnc.service` | WayVNC 系统级单元 |
+| `data/services/minidlna.conf` | MiniDLNA 媒体目录配置 |
+| `data/services/minidlna.service.d.conf` | MiniDLNA 单元覆盖 |
 | `src/ui/services_client.c` | 读取 `keynux-service --plain list`、解析状态并提交动作 |
 | `src/ui/ui_services.c` | 图形服务页：LVGL 行、焦点与提示 |
 | `src/ui/ui_settings.c` | 设置中心第 9 行入口 |

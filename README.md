@@ -14,7 +14,7 @@
 | 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
 | 产品化入口 | 已实现 | `keynux` 统一状态、诊断与组件子命令，启动器提供“系统”桌面项；`keynux doctor` 检查平台、启动、更新与运行条件 |
-| 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、14 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
+| 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、17 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
 | 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA、Tailscale、EasyTier 与蓝牙的运行状态与开机自启；SSH 默认关闭 |
@@ -49,6 +49,7 @@
 17. **游戏串流**：Moonlight Qt 与 Qt 6 Wayland 不进入基础镜像，用户在“应用管理”的“增强”分类安装后，启动器列出 Moonlight；`moonlight.conf` 画像固定 640x480 下的 Qt 缩放与 SDL Wayland 输出，配对与串流由 Moonlight 自己管理，Keynux 不介入视频解码与输入转发。
 18. **异地组网**：Tailscale 与 EasyTier 不进入基础镜像，用户在“应用管理”的“增强”分类按需安装；安装后作为两个网络服务登记项，由设置中心分别启停与设置开机自启。`keynux-tailnet` 封装 Tailscale 登录、地址查询与断开，`keynux-easytier` 封装 EasyTier 网络名称与密码写入、地址查询与断开，启动器提供两个终端入口。两端加入同一虚拟网络后，Moonlight 用 PC 在该网络中的地址手动添加主机，不依赖公网 IP 或路由器端口映射。
 19. **蓝牙**：`bluez-keynux` 不进入基础镜像，用户在“应用管理”的“增强”分类安装；包内只有前端、控制器配置、UHID 模块与服务启用链接，依赖由 pacman 解析。设置中心“网络与蓝牙”页显示未安装状态与包名，安装后可启停服务与设置开机自启；`keynux-bt` 负责扫描、配对、连接、断开与状态查询，顶栏只在组件与控制器都存在时显示 BT。
+20. **文件共享、远程桌面与媒体共享**：Samba、VNC、DLNA 不进入基础镜像，分别由 `samba-keynux`、`wayvnc-keynux`、`minidlna-keynux` 提供 Keynux 配置与 systemd 单元。Samba 共享当前用户目录并要求 Samba 密码；WayVNC 只监听 `127.0.0.1:5900`，通过 SSH 隧道访问；MiniDLNA 只索引 `/roms`。三项在设置中心“网络与蓝牙”页显示状态，可启停与设置开机自启。
 
 ## 目录结构
 
@@ -64,7 +65,8 @@ src/                合成器与 keynuxctl（C11 + wlroots 0.20）
 include/keynux/     按领域拆分的模块接口
 data/session/       会话脚本、配置、应用画像、应用专用配置、systemd 单元
 data/cli/           产品命令行入口：总览、诊断与组件子命令
-data/network/       iwd、BlueZ、UHID、Tailscale 与 EasyTier 配置、网络服务登记表与 keynux-service
+data/network/       蓝牙与 iwd 配置、Tailscale 与 EasyTier 命令、服务登记表与 keynux-service
+data/services/      Samba、VNC、DLNA 的服务配置与 systemd 单元
 data/power/         logind 电源键策略与 polkit 规则
 data/swap/          zram 与磁盘交换配置、启动脚本与 systemd 单元
 data/platforms/     平台描述：架构、根文件系统、内核包、分区几何、卷标与引导链偏移
@@ -213,5 +215,5 @@ sh tests/image-build.sh
 - 系统更新依赖可写根、pacman 缓存中的旧包与已部署的更新公钥；p1 启动分区在运行时挂载到 `/boot`，由 `keynux-boot` 事务化更新。当前采用单根分区，A/B 分区列入后续规划。
 - 启动分区挂载与开机恢复服务随镜像发布；旧镜像需要重新构建，或手动写入 `/etc/fstab` 并启用 `keynux-boot-recover.service`。
 - 应用管理从 Arch 软件仓库安装应用与增强功能；Keynux 与平台核心包的升级不走应用管理，只走 `keynux-update` 的离线签名包。首次安装需要可用网络与已同步的 pacman 数据库。
-- 网络与蓝牙服务页只管理登记表内的单元；Samba、VNC、DLNA 与蓝牙需要先安装对应软件包，未安装时界面显示状态与包名。SSH 默认关闭，启用后使用系统账户密码，默认密码应立即修改。
+- 网络与蓝牙服务页只管理登记表内的单元；Samba、VNC、DLNA 与蓝牙需要先在应用管理安装对应集成包，未安装时界面显示状态与包名。SSH 默认关闭，启用后使用系统账户密码，默认密码应立即修改。
 - 机型描述中的面板与设备树由内核包提供；profile 仅覆盖参数，设备树文件随内核包安装。
