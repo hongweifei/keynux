@@ -156,12 +156,18 @@ static void crash_handler(int signal_number) {
 	char line[128];
 	int length = snprintf(line, sizeof(line),
 		"\n*** 致命信号 %d，合成器终止 ***\n", signal_number);
+	if (length > 0) {
+		write_all(STDERR_FILENO, line, (size_t)length);
+	}
 	if (log_fd >= 0 && length > 0) {
 		write_all(log_fd, line, (size_t)length);
-		void *frames[64];
-		int count = backtrace(frames, 64);
+	}
+	void *frames[64];
+	int count = backtrace(frames, 64);
+	if (log_fd >= 0) {
 		backtrace_symbols_fd(frames, count, log_fd);
 	}
+	backtrace_symbols_fd(frames, count, STDERR_FILENO);
 	_exit(128 + signal_number);
 }
 

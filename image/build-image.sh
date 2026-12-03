@@ -190,7 +190,10 @@ install_base() {
   [ "${#kernel_pkgs[@]}" -gt 0 ] ||
     die "平台 kernel_packages 为空：$PLATFORM_FILE"
   # 未提供 Keynux 内核包时安装平台回退内核，保证镜像具备可启动的 Image。
-  if [ -z "${KEYNUX_KERNEL_PKG:-}" ]; then
+  # 复用已有根文件系统时，已安装的 linux-keynux 就是当前内核，不能再装
+  # 回退包，否则两者会争夺 /boot/Image 与设备树路径。
+  if [ -z "${KEYNUX_KERNEL_PKG:-}" ] &&
+      ! arch-chroot "$ROOT" pacman -Q linux-keynux >/dev/null 2>&1; then
     kernel_pkgs+=("$PLATFORM_KERNEL_FALLBACK")
   fi
   arch-chroot "$ROOT" pacman -Syu --noconfirm --needed \
