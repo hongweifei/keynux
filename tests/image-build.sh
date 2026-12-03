@@ -25,13 +25,14 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 $3，实际 $2）"; fi; }
 log() { :; }
 
-EXPECTED="sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dtb
+EXPECTED="sun50i-h700-anbernic-rg35xx-2024.dtb
+sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dtb
 sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb
 sun50i-h700-anbernic-rg35xx-plus-rev6-panel.dtb"
 SP_DTB="sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb"
 
 check "机型 id 数量" "$(profile_ids "$PROFILE_DIR"/*.conf | sort -u | wc -l)" "4"
-check "DTB 去重数量" "$(boot_collect_dtbs "$PROFILE_DIR" | wc -l)" "4"
+check "DTB 去重数量" "$(boot_collect_dtbs "$PROFILE_DIR" | wc -l)" "5"
 for dtb in $EXPECTED $SP_DTB; do
 	check "收集 $dtb" "$(boot_collect_dtbs "$PROFILE_DIR" | grep -c "^$dtb$")" "1"
 done
@@ -48,6 +49,8 @@ for dtb in $EXPECTED $SP_DTB; do
 done
 
 check "H 引导别名" "$(cmp -s "$WORK/root/boot/dtbs/$H_ALIAS" "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb" && echo same)" "same"
+check "2024 基础设备树未被 rev6 覆盖" "$(cmp -s "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-2024.dtb" "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dtb" && echo same || echo different)" "different"
+check "2024 引导别名指向基础设备树" "$(cmp -s "$WORK/root/boot/dtbs/sun50i-h700-rg35xx-2024.dtb" "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-2024.dtb" && echo same)" "same"
 check "SP 引导别名" "$(cmp -s "$WORK/root/boot/dtbs/sun50i-h700-anbernic-rg35xx-sp.dtb" "$WORK/root/boot/dtbs/$SP_DTB" && echo same)" "same"
 check "厂商目录引导别名" "$(cmp -s "$WORK/root/boot/dtbs/$VENDOR/$H_ALIAS" "$WORK/root/boot/dtbs/$VENDOR/sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb" && echo same)" "same"
 check "别名不是符号链接" "$([ ! -L "$WORK/root/boot/dtbs/$H_ALIAS" ] && echo yes || echo no)" "yes"

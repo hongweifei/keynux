@@ -123,15 +123,16 @@ for profile in "$DEVICE_DIR"/*.conf; do
 	ok
 
 	dtb=$(profile_value "$profile" dtb)
-	dts=${dtb%.dtb}.dts
-	[ -f "$ROOT/$kernel_dir/$dts" ] || fail "$expected 设备树源不存在：$dts"
-	ok
-
 	dtb_rev6=$(profile_value "$profile" dtb_rev6) || dtb_rev6=
-	if [ -n "$dtb_rev6" ]; then
+	if [ -n "$dtb_rev6" ] && [ "$dtb" != "$dtb_rev6" ]; then
+		# 基础设备树来自内核源码，仓库内只保存 rev6 面板覆盖层。
 		dts=${dtb_rev6%.dtb}.dts
 		[ -f "$ROOT/$kernel_dir/$dts" ] ||
 			fail "$expected rev6 设备树源不存在：$dts"
+		ok
+	else
+		dts=${dtb%.dtb}.dts
+		[ -f "$ROOT/$kernel_dir/$dts" ] || fail "$expected 设备树源不存在：$dts"
 		ok
 	fi
 

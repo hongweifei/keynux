@@ -97,7 +97,9 @@ LABEL keynux
 | `rg35xx-h` | `sun50i-h700-anbernic-rg35xx-h-rev6-panel.dtb` | `anbernic,rg35xx-plus-rev6-panel` | 有 | 死区 0.14，曲线 1.6，最大 900px/s |
 | `rg35xx-plus` | `sun50i-h700-anbernic-rg35xx-plus-rev6-panel.dtb` | `anbernic,rg35xx-plus-rev6-panel` | 无 | 死区 0.22，曲线 1.8，最大 760px/s |
 | `rg35xx-sp` | `sun50i-h700-anbernic-rg35xx-sp-v2-panel.dtb` | `anbernic,rg35xx-sp-v2-panel` | 无 | 死区 0.22，曲线 1.8，最大 760px/s |
-| `rg35xx-2024` | `sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dtb` | `anbernic,rg35xx-plus-rev6-panel` | 无 | 死区 0.22，曲线 1.8，最大 760px/s |
+| `rg35xx-2024` | `sun50i-h700-anbernic-rg35xx-2024.dtb` | `anbernic,rg35xx-plus-panel` | 无 | 死区 0.22，曲线 1.8，最大 760px/s |
+
+`rg35xx-2024` 的 `dtb_rev6` 为 `sun50i-h700-anbernic-rg35xx-2024-rev6-panel.dtb`，供 rev6 面板批次使用。默认构建保留基础设备树，引导别名只复制基础设备树，不再用 rev6 覆盖同名文件。
 
 RG35XX 系列中，RG35XX H 配备模拟摇杆；其余机型通过 Select 进入指针模式，用十字键移动指针。`has_stick` 是描述字段，供界面与输入策略读取；当前指针模式由输入层统一处理。
 
