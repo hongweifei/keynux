@@ -102,6 +102,7 @@ if [ "${1:-}" = "--plain" ] && [ "${2:-}" = "list" ]; then
 	printf 'dlna\tDLNA\t8200\tminidlna.service\t1\t0\t0\t媒体共享\n'
 	printf 'tailscale\tTailscale\t41641\ttailscaled.service\t1\t0\t0\t异地组网\n'
 	printf 'easytier\tEasyTier\t11010\teasytier.service\t1\t0\t0\t异地组网\n'
+	printf 'bluetooth\t蓝牙\t-\tbluetooth.service\t0\t0\t0\t蓝牙设备\n'
 	exit 0
 fi
 printf 'service %s\n' "$*" >> "$WORK/commands.log"
@@ -182,7 +183,7 @@ check "plain 架构字段" "$(field "$plain" arch)" "aarch64"
 check "plain 内核字段" "$(field "$plain" kernel)" "7.2.0"
 check "plain 网络字段" "$(field "$plain" network)" "WLAN 已连接：Keynux"
 check "plain 电量字段" "$(field "$plain" battery)" "86%（充电中）"
-check "plain 服务字段" "$(field "$plain" services)" "1 项运行 / 6 项登记"
+check "plain 服务字段" "$(field "$plain" services)" "1 项运行 / 7 项登记"
 check "plain 更新字段" "$(field "$plain" update)" "最近更新 0.4.0"
 check "plain 桌面字段" "$(field "$plain" desktop)" "2 个窗口 · 标签布局"
 
@@ -191,7 +192,7 @@ printf '%s\n' "$dashboard" | grep -q '^Keynux 0.4.0$' && ok "总览含产品名�
 printf '%s\n' "$dashboard" | grep -q 'Anbernic RG35XX Plus · allwinner-h700 · aarch64' && ok "总览含机型与平台" || bad "总览含机型与平台"
 printf '%s\n' "$dashboard" | grep -q 'WLAN 已连接：Keynux' && ok "总览含网络状态" || bad "总览含网络状态"
 printf '%s\n' "$dashboard" | grep -q '86%（充电中）' && ok "总览含电量状态" || bad "总览含电量状态"
-printf '%s\n' "$dashboard" | grep -q '1 项运行 / 6 项登记' && ok "总览含服务统计" || bad "总览含服务统计"
+printf '%s\n' "$dashboard" | grep -q '1 项运行 / 7 项登记' && ok "总览含服务统计" || bad "总览含服务统计"
 printf '%s\n' "$dashboard" | grep -q '最近更新 0.4.0' && ok "总览含更新状态" || bad "总览含更新状态"
 
 printf '\n== 关于\n'

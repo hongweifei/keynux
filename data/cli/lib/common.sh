@@ -249,7 +249,11 @@ kx_bluetooth_summary() {
 		fi
 	fi
 	if [ -e /sys/class/bluetooth/hci0 ]; then
-		printf '蓝牙控制器可用\n'
+		if command -v bluetoothctl >/dev/null 2>&1; then
+			printf '蓝牙控制器可用\n'
+		else
+			printf '未安装蓝牙组件\n'
+		fi
 	else
 		printf '未检测到蓝牙\n'
 	fi

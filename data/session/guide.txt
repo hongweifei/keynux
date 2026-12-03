@@ -59,7 +59,8 @@ Keynux 操作指引
   keynux                 查看版本、机型、网络、电量、服务与更新总览
   keynux doctor          检查平台、启动、更新与运行条件
   keynux apps            应用与软件包
-  keynux services        网络服务
+  keynux services        网络与蓝牙服务
+  keynux bluetooth       蓝牙（安装 bluez-keynux 后）
   keynux update          系统更新
   keynux open settings   打开设置中心
   keynux state           查看桌面状态

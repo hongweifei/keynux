@@ -1,0 +1,31 @@
+# 蓝牙组件：BlueZ 前端、控制器配置与 UHID 支持，由应用管理按需安装。
+pkgname=bluez-keynux
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux 蓝牙控制、BlueZ 配置与 HID 支持"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('bluez' 'bluez-utils' 'systemd')
+source=()
+
+package() {
+  : "${KEYNUX_SRC:?请设置 KEYNUX_SRC 指向仓库根目录}"
+  install -Dm755 "$KEYNUX_SRC/data/network/keynux-bt" \
+    "$pkgdir/usr/bin/keynux-bt"
+  install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-main.conf" \
+    "$pkgdir/etc/bluetooth/keynux-main.conf"
+  install -Dm644 "$KEYNUX_SRC/data/network/bluetooth-no-condition.conf" \
+    "$pkgdir/etc/systemd/system/bluetooth.service.d/10-keynux-no-condition.conf"
+  install -Dm644 /dev/stdin \
+    "$pkgdir/etc/systemd/system/bluetooth.service.d/20-keynux-config.conf" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/usr/lib/bluetooth/bluetoothd --configfile /etc/bluetooth/keynux-main.conf
+EOF
+  install -Dm644 "$KEYNUX_SRC/data/network/uhid.conf" \
+    "$pkgdir/etc/modules-load.d/uhid.conf"
+  install -d "$pkgdir/etc/systemd/system/multi-user.target.wants"
+  ln -sf /usr/lib/systemd/system/bluetooth.service \
+    "$pkgdir/etc/systemd/system/multi-user.target.wants/bluetooth.service"
+}

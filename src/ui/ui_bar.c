@@ -304,7 +304,8 @@ void kx_ui_bar_system(struct kx_ui *ui) {
 	if (net_has_wireless()) {
 		snprintf(text, sizeof(text), "WLAN");
 	}
-	if (access("/sys/class/bluetooth/hci0", F_OK) == 0) {
+	if (access("/sys/class/bluetooth/hci0", F_OK) == 0 &&
+	    access("/usr/bin/bluetoothctl", X_OK) == 0) {
 		snprintf(text + strlen(text), sizeof(text) - strlen(text),
 			"%sBT", text[0] != '\0' ? "  " : "");
 	}

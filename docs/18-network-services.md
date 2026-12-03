@@ -1,8 +1,8 @@
-# 网络服务管理
+# 网络与蓝牙服务管理
 
-Keynux 用一张系统级登记表管理常用的网络服务。图形界面与 `keynux-service` 命令读取同一张表，启停与开机自启只对表内的 systemd 单元生效，不接受任意单元名。
+Keynux 用一张系统级登记表管理常用的网络与蓝牙服务。图形界面与 `keynux-service` 命令读取同一张表，启停与开机自启只对表内的 systemd 单元生效，不接受任意单元名。
 
-首批登记六项服务：
+首批登记七项服务：
 
 | 编号 | 服务 | systemd 单元 | 软件包 | 端口 | 用途 |
 | --- | --- | --- | --- | --- | --- |
@@ -12,16 +12,19 @@ Keynux 用一张系统级登记表管理常用的网络服务。图形界面与 
 | `dlna` | DLNA | `minidlna.service` | `minidlna` | 8200 | 媒体共享 |
 | `tailscale` | Tailscale | `tailscaled.service` | `tailscale` | 41641 | 异地组网 |
 | `easytier` | EasyTier | `easytier.service` | `easytier` | 11010 | 异地组网 |
+| `bluetooth` | 蓝牙 | `bluetooth.service` | `bluez-keynux` | - | 蓝牙设备 |
 
 登记表位于 `/etc/keynux/services.conf`，源文件是 `data/network/services.conf`。每行使用 `|` 分隔：编号、名称、单元、软件包、端口、说明。编号只允许小写字母、数字与连字符；单元只允许 systemd 单元名字符。
 
 Tailscale 与 EasyTier 在登记表中只负责守护进程的启停与开机自启；两个包属于“增强”分类，未安装时服务页把对应项显示为不可用。Tailscale 的登录、地址与断开由 `keynux-tailnet` 完成，EasyTier 的网络名称、密码、共享节点、地址与重连由 `keynux-easytier` 完成。完整流程见 `docs/21-netmesh.md`。
 
+蓝牙同样属于“增强”分类，由 `bluez-keynux` 提供 `bluetooth.service`、`keynux-bt`、控制器配置与 UHID 模块。未安装时服务页显示“未安装”和包名；安装后无需重启桌面，按 X 刷新即可读取服务状态。蓝牙控制器与设备的管理由 `keynux-bt` 完成，`keynux bluetooth` 是产品入口。
+
 ## 权限边界
 
 ```mermaid
 flowchart LR
-    UI[设置中心<br/>网络服务页] --> CLIENT[服务客户端<br/>services_client]
+    UI[设置中心<br/>网络与蓝牙页] --> CLIENT[服务客户端<br/>services_client]
     CLIENT --> CLI[keynux-service]
     TERM[终端] --> CLI
     CLI -->|只读| SYS[systemctl<br/>is-active / is-enabled]
@@ -54,7 +57,7 @@ keynux-service restart ssh
 
 ## 图形界面
 
-设置中心第 9 行是“网络服务”。进入后显示六项服务的名称、单元、端口、运行状态与开机自启状态。未安装的服务显示“未安装”，并给出对应软件包名。
+设置中心第 9 行是“网络与蓝牙”。进入后显示七项服务的名称、单元、端口、运行状态与开机自启状态。未安装的服务显示“未安装”，并给出对应软件包名。
 
 | 按键 | 动作 |
 | --- | --- |
@@ -65,7 +68,7 @@ keynux-service restart ssh
 | L1 / R1 | 上一页 / 下一页（登记项超过 6 项时） |
 | B | 返回设置中心 |
 
-服务操作以异步命令执行，界面在操作期间显示“操作进行中”，随后重新读取状态并给出顶栏提示。设置页从第 9 行进入，关闭网络服务页后回到设置中心；IPC 直接打开时关闭后回到启动器。
+服务操作以异步命令执行，界面在操作期间显示“操作进行中”，随后重新读取状态并给出顶栏提示。设置页从第 9 行进入，关闭网络与蓝牙页后回到设置中心；IPC 直接打开时关闭后回到启动器。
 
 ## SSH 默认策略
 
@@ -79,7 +82,7 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 
 ## 测试
 
-`tests/services.sh` 使用假 systemctl 覆盖登记表解析、状态读取、启停、开机自启、未安装服务与非法编号，共 17 项。QEMU 冒烟新增 7 项，验证设置第 9 行进入、登记表 6 项、默认焦点 SSH、安装状态读取、刷新、返回设置中心与返回启动器。
+`tests/services.sh` 使用假 systemctl 覆盖登记表解析、状态读取、启停、开机自启、未安装服务与非法编号，共 18 项。QEMU 冒烟新增 7 项，验证设置第 9 行进入、登记表 7 项、默认焦点 SSH、安装状态读取、刷新、返回设置中心与返回启动器。
 
 真实镜像中还应验证：
 
@@ -96,6 +99,7 @@ Keynux 不在启动阶段自动开启 SSH，也不写入 `authorized_keys`。需
 | `data/network/keynux-service` | 命令行与状态查询 |
 | `data/network/keynux-tailnet` | Tailscale 登录、状态与地址查询 |
 | `data/network/keynux-easytier` | EasyTier 配置、状态与地址查询 |
+| `packages/bluez-keynux/PKGBUILD` | 蓝牙前端、控制器配置、UHID 与服务启用 |
 | `src/ui/services_client.c` | 读取 `keynux-service --plain list`、解析状态并提交动作 |
 | `src/ui/ui_services.c` | 图形服务页：LVGL 行、焦点与提示 |
 | `src/ui/ui_settings.c` | 设置中心第 9 行入口 |

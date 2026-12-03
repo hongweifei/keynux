@@ -140,16 +140,17 @@ sudo dd if=uboot-backup.bin of=/dev/sdX bs=512 seek=16 conv=notrunc status=progr
 
    `keynux-net connect` 在终端提示密码；已保存的网络直接连接。`/etc/iwd/main.conf` 开启 `EnableNetworkConfiguration`，DHCP 地址与路由由 iwd 写入，DNS 通过 resolved 的 stub 解析器提供。
 
-5. 蓝牙由 `bluez` + `bluez-utils` 提供，`bluetooth.service` 随多用户目标启动；RTL8821CS 的蓝牙固件由 `linux-firmware` 提供，`uhid` 模块由 `modules-load.d` 在启动时加载，供 BlueZ 创建 HID 输入设备：
+6. 蓝牙不进入基础镜像，由应用管理的“蓝牙”按需安装 `bluez-keynux`；该包带入 `bluez`、`bluez-utils`、控制器配置、`uhid` 模块与 `bluetooth.service` 启用链接。RTL8821CS 的蓝牙固件由 `linux-firmware` 提供。安装后可用 `keynux bluetooth` 或 `keynux-bt` 管理：
 
    ```sh
+   keynux apps install bluez-keynux
    keynux-bt scan 10
    keynux-bt pair <MAC>
    keynux-bt connect <MAC>
    keynux-bt status
    ```
 
-   已信任设备由 BlueZ 按 `ReconnectAttempts` 自动重连；手柄出现在 `/dev/input/event*` 后由合成器接管，耳机由 PipeWire 自动切换为音频输出。
+   已信任设备由 BlueZ 按 `ReconnectAttempts` 自动重连；手柄出现在 `/dev/input/event*` 后由合成器接管，耳机由 PipeWire 自动切换为音频输出。设置中心的“网络与蓝牙”页在未安装时显示“未安装”，安装后可直接启停服务与设置开机自启。
 
 ## 调试
 

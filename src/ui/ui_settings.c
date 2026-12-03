@@ -19,7 +19,7 @@ static const char *const row_names[KX_UI_SETTINGS_ROWS] = {
 	"交换 X/Y 键",
 	"长按确认",
 	"应用管理",
-	"网络服务",
+	"网络与蓝牙",
 };
 
 static void format_value(struct kx_ui *ui, int id, char *out, size_t size) {

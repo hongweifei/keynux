@@ -177,7 +177,7 @@ void kx_ui_services_build(struct kx_ui *ui) {
 	lv_obj_set_style_border_width(head, 1, 0);
 	lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
 	lv_obj_set_style_border_color(head, lv_color_hex(KX_COLOR_LINE), 0);
-	mgr->title = kx_ui_label(head, "网络服务", ui->font_title, KX_COLOR_TEXT);
+	mgr->title = kx_ui_label(head, "网络与蓝牙", ui->font_title, KX_COLOR_TEXT);
 	mgr->hint = kx_ui_label(head, "", ui->font_small, KX_COLOR_MUTED);
 
 	mgr->status = kx_ui_label(mgr->root, "", ui->font_small, KX_COLOR_MUTED);

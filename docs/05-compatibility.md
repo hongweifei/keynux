@@ -76,7 +76,7 @@ H700 是 ARM 平台，Windows 程序需要两层转换：
 | --- | --- |
 | PipeWire + WirePlumber | 用户级服务，随会话启动 |
 | 音量键 | 合成器调用 `wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+` |
-| 蓝牙耳机 | `bluez` + `bluez-utils`，`keynux-bt pair <MAC>` 配对并信任 |
+| 蓝牙耳机 | 安装应用管理的“蓝牙”（`bluez-keynux`）后，`keynux-bt pair <MAC>` 配对并信任 |
 | 麦克风 | H700 机型无内置麦克风，需 USB 声卡 |
 
 ## 输入法与文字输入

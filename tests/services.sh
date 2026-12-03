@@ -71,7 +71,7 @@ run() {
 
 printf '== 登记表与状态\n'
 output=$(run --plain list)
-check "登记表包含六项服务" "$(printf '%s\n' "$output" | grep -c '^\(ssh\|samba\|vnc\|dlna\|tailscale\|easytier\)	')" "6"
+check "登记表包含七项服务" "$(printf '%s\n' "$output" | grep -c '^\(ssh\|samba\|vnc\|dlna\|tailscale\|easytier\|bluetooth\)	')" "7"
 check "SSH 状态为已安装、运行、自启" \
 	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "ssh" { print $5 "/" $6 "/" $7 }')" \
 	"1/1/1"
@@ -87,6 +87,9 @@ check "EasyTier 状态为已安装、停止、未自启" \
 check "VNC 状态为未安装" \
 	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "vnc" { print $5 }')" \
 	"0"
+check "蓝牙未安装时显示软件包" \
+	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "bluetooth" { print $5 "/" $8 }')" \
+	"0/蓝牙设备"
 check "端口读取正确" \
 	"$(printf '%s\n' "$output" | awk -F '\t' '$1 == "samba" { print $3 }')" \
 	"445"

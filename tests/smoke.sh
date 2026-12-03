@@ -238,18 +238,18 @@ ctl ui.key b >/dev/null
 check "设置中心返回启动器" "$(state_launcher open)" "true"
 ctl launcher.toggle >/dev/null
 
-echo "== 网络服务"
+echo "== 网络与蓝牙"
 ctl settings.open >/dev/null
 for _ in 1 2 3 4 5 6 7 8; do ctl ui.key down >/dev/null; done
 ctl ui.key a >/dev/null
-check "设置第 9 行打开网络服务" "$(state_services open)" "true"
-check "网络服务登记表包含 6 项" "$(state_services count)" "6"
-check "网络服务默认焦点为 SSH" "$(state_services id)" "ssh"
-check "网络服务识别 SSH 已安装" "$(state_services installed)" "true"
+check "设置第 9 行打开网络与蓝牙" "$(state_services open)" "true"
+check "网络与蓝牙登记表包含 7 项" "$(state_services count)" "7"
+check "网络与蓝牙默认焦点为 SSH" "$(state_services id)" "ssh"
+check "网络与蓝牙识别 SSH 已安装" "$(state_services installed)" "true"
 ctl services.reload >/dev/null
-check "网络服务刷新后保持打开" "$(state_services open)" "true"
+check "网络与蓝牙刷新后保持打开" "$(state_services open)" "true"
 ctl ui.key b >/dev/null
-check "从网络服务返回设置中心" "$(state_settings open)" "true"
+check "从网络与蓝牙返回设置中心" "$(state_settings open)" "true"
 ctl ui.key b >/dev/null
 check "设置中心返回启动器" "$(state_launcher open)" "true"
 ctl launcher.toggle >/dev/null

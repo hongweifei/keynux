@@ -30,7 +30,7 @@ usage() {
   network [命令]        无线网络：status、scan、connect、disconnect
   tailnet [命令]        异地组网（Tailscale）：status、up、down、ip、enable、menu
   easytier [命令]       异地组网（EasyTier）：status、config、up、down、ip、enable、menu
-  bluetooth [命令]      蓝牙：status、scan、pair、connect、list
+  bluetooth [命令]      蓝牙（需安装 bluez-keynux）：status、scan、pair、connect、list
   update [命令]         系统更新：status、check、apply、rollback
   boot [命令]           启动分区：status、verify、rollback、recover
   open <页面>           打开桌面页面：settings、apps、services、launcher、power

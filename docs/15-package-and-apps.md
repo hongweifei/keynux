@@ -27,7 +27,7 @@ flowchart LR
 | 状态接口 | `include/keynux/pkg.h` | 路径常量与 `struct kx_pkg_status` |
 | systemd | `data/pkg/keynux-pkgd.service` | 开机启动服务，创建运行时与日志目录 |
 | 打包 | `packages/keynux-pkg/PKGBUILD` | 单独编译服务与命令行，安装清单与单元 |
-| 应用清单 | `data/apps/*.app` | 13 项应用的名称、包名、分类与说明 |
+| 应用清单 | `data/apps/*.app` | 14 项应用的名称、包名、分类与说明 |
 
 ## 服务与权限
 
@@ -144,9 +144,9 @@ order=100
 | `category` | 分类，决定列表分组顺序 |
 | `order` | 同分类内的显式顺序；缺省为 1000，数值小的排在前面 |
 
-首批清单为 Firefox、Thunderbird、mpv、VLC、Kodi、GIMP、LibreOffice、htop、Moonlight、Tailscale、EasyTier、PortMaster 与 OldBits Hub。清单按分类、`order` 与显示名称排序；分类顺序为增强、网络、影音、图形、办公、工具、游戏、开发、系统、其他。
+首批清单为 Firefox、Thunderbird、mpv、VLC、Kodi、GIMP、LibreOffice、htop、Moonlight、Tailscale、EasyTier、蓝牙、PortMaster 与 OldBits Hub。清单按分类、`order` 与显示名称排序；分类顺序为增强、网络、影音、图形、办公、工具、游戏、开发、系统、其他。
 
-“增强”分类收录不进入基础镜像的应用：Tailscale、EasyTier 与 Moonlight 分别使用 `order=10`、`20`、`30`，保证 `tailnet` 始终排在 `easytier` 前面。基础镜像只保留系统运行必需的组件，这三个包由用户在应用管理中按需安装；Moonlight 通过 `requires=qt6-wayland` 一并安装 Wayland 平台插件。安装时从当前软件仓库取得版本，后续通过 `keynux-pkg upgrade` 或界面“更新”入口升级。
+“增强”分类收录不进入基础镜像的应用：Tailscale、EasyTier、Moonlight 与蓝牙分别使用 `order=10`、`20`、`30`、`40`，保证 `tailnet` 始终排在 `easytier` 前面。基础镜像只保留系统运行必需的组件，这四个包由用户在应用管理中按需安装；Moonlight 通过 `requires=qt6-wayland` 一并安装 Wayland 平台插件。蓝牙使用 `bluez-keynux` 包，安装时带入 `bluez`、`bluez-utils`、控制器配置、UHID 模块与服务启用链接；卸载时一并移除。安装时从当前软件仓库取得版本，后续通过 `keynux-pkg upgrade` 或界面“更新”入口升级。
 
 “游戏”分类新增 PortMaster 与 OldBits Hub，分别使用 `order=40`、`50`。两者通过本地 `[keynux]` 仓库提供集成包，包内只有启动器、桌面项与官方发行包下载器，不包含游戏移植运行库或闭源程序本体。用户在应用管理安装后，`post_install` 从官方渠道下载发行包；下载失败时包仍保持已安装，首次启动会重试。PortMaster 运行在 `/roms/ports/PortMaster`，OldBits Hub 运行在 `/roms/ports/oldbits-hub`，游戏放在 `/roms/oldbits`。两个包声明依赖 Python 3；基础镜像已通过 `gdb`、`meson` 等开发包包含 Python，安装这两个应用通常不会新增 Python。PortMaster 另外依赖 `sdl2-compat`（提供 SDL2 ABI）、SDL2_image、SDL2_ttf 与 SDL2_mixer，这些 SDL 依赖只在安装该应用时进入系统。
 
@@ -184,7 +184,7 @@ order=100
 
 同一包安装 `keynux-pkgd.service` 与 `data/apps/*.app`。`keynux-meta` 依赖 `keynux-pkg`，镜像构建列表包含该包，并在构建阶段 `systemctl enable keynux-pkgd`。`keynux.service` 通过 `Wants` 与 `After` 依赖软件包服务，服务启动失败时图形会话仍可进入，应用管理显示不可用。
 
-镜像构建把 `portmaster` 与 `oldbits-hub` 的 `makepkg` 产物写入 `/var/lib/keynux/repo`，通过 `repo-add` 生成本地仓库，并在 `/etc/pacman.conf` 登记 `[keynux]`。这两个包不执行 `pacman -U`，因此基础镜像只有仓库元数据，没有启动器与游戏移植运行库；Python 由基础镜像的开发包提供，SDL 依赖不进入基础镜像。应用管理安装时由 pacman 解析依赖并取包。`remove_optional_features()` 会在复用旧 rootfs 时删除这两个包及其已下载的 `/roms/ports` 内容，并清理测试安装可能留下的 SDL 依赖与 `/roms` 游戏目录，保证输出镜像保持基础状态。
+镜像构建把 `portmaster`、`oldbits-hub` 与 `bluez-keynux` 的 `makepkg` 产物写入 `/var/lib/keynux/repo`，通过 `repo-add` 生成本地仓库，并在 `/etc/pacman.conf` 登记 `[keynux]`。这些包不执行 `pacman -U`，因此基础镜像只有仓库元数据，没有启动器、蓝牙组件与游戏移植运行库；Python 由基础镜像的开发包提供，SDL 与 BlueZ 依赖不进入基础镜像。应用管理安装时由 pacman 解析依赖并取包。`remove_optional_features()` 会在复用旧 rootfs 时删除可选包及其已下载内容，并清理测试安装可能留下的 SDL 依赖、蓝牙配置与配对状态，保证输出镜像保持基础状态。
 
 ## 验收
 
@@ -198,7 +198,7 @@ order=100
 - 并发任务拒绝与慢任务回收；
 - 搜索、刷新与服务停止后的连接失败。
 
-QEMU 冒烟新增 8 项应用管理断言：设置中心行数为 9（新增“网络服务”行）；应用管理打开、初始焦点、返回启动器、关闭后启动器可见；设置第 8 行打开应用管理、从应用管理返回设置中心、设置中心返回启动器。界面截图验证了应用列表的两页布局、已安装与未安装状态，以及安装确认框的全屏覆盖与按钮布局。
+QEMU 冒烟新增 8 项应用管理断言：设置中心行数为 9（新增“网络与蓝牙”行）；应用管理打开、初始焦点、返回启动器、关闭后启动器可见；设置第 8 行打开应用管理、从应用管理返回设置中心、设置中心返回启动器。界面截图验证了应用列表的两页布局、已安装与未安装状态，以及安装确认框的全屏覆盖与按钮布局。
 
 ## 当前边界
 

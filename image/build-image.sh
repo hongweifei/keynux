@@ -197,7 +197,7 @@ install_base() {
     base base-devel "${kernel_pkgs[@]}" \
     meson ninja git curl seatd xorg-xwayland foot \
     fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
-    pipewire pipewire-pulse wireplumber iwd bluez bluez-utils wireless-regdb \
+    pipewire pipewire-pulse wireplumber iwd wireless-regdb \
     noto-fonts ttf-dejavu xcursor-themes sudo nano polkit openssh \
     dosfstools e2fsprogs util-linux
   # 仓库缺少 wvkbd 时，允许直接安装预编译包；未提供时仍尝试仓库安装。
@@ -218,7 +218,7 @@ remove_optional_features() {
   local package
   local present=()
   for package in moonlight-qt tailscale easytier easytier-core easytier-cli \
-      portmaster oldbits-hub; do
+      portmaster oldbits-hub bluez-keynux bluez bluez-utils; do
     if arch-chroot "$ROOT" pacman -Q "$package" >/dev/null 2>&1; then
       present+=("$package")
     fi
@@ -248,6 +248,15 @@ remove_optional_features() {
         log "保留被其他包依赖的 $dependency"
     fi
   done
+  # 蓝牙组件按需安装；复用旧 rootfs 时清理配置、配对状态与服务启用链接。
+  rm -rf "$ROOT/var/lib/bluetooth"
+  rm -f "$ROOT/etc/bluetooth/keynux-main.conf"
+  rmdir "$ROOT/etc/bluetooth" 2>/dev/null || true
+  rm -f "$ROOT/etc/systemd/system/bluetooth.service.d/10-keynux-no-condition.conf" \
+    "$ROOT/etc/systemd/system/bluetooth.service.d/20-keynux-config.conf"
+  rmdir "$ROOT/etc/systemd/system/bluetooth.service.d" 2>/dev/null || true
+  rm -f "$ROOT/etc/modules-load.d/uhid.conf"
+  rm -f "$ROOT/etc/systemd/system/multi-user.target.wants/bluetooth.service"
 }
 
 create_user() {
@@ -283,7 +292,7 @@ for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keyn
   pacman -U --noconfirm "$package_file"
 done
 # 可选功能只进入本地仓库，不安装进基础镜像；应用管理安装时再由 pacman 取包。
-for pkg in portmaster oldbits-hub; do
+for pkg in portmaster oldbits-hub bluez-keynux; do
   rm -f "$pkg"/"$pkg"-*.pkg.tar.*
   # 可选功能的依赖不在基础镜像内；只打包，由应用管理安装时解析依赖。
   su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -fd --noconfirm"

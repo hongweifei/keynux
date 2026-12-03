@@ -1,6 +1,6 @@
 # 异地组网
 
-异地组网让 H700 与 PC 不在同一局域网时仍能建立虚拟局域网，并把这条连接用于 Moonlight 串流。Keynux 同时集成 Tailscale 与 EasyTier：Tailscale 使用账号与 tailnet 管理设备，EasyTier 使用网络名称与网络密码，不依赖账号体系。两者作为“增强”功能由用户在应用管理中按需安装，网络服务页分别登记为第 5、6 项，按需要启用其中一种。
+异地组网让 H700 与 PC 不在同一局域网时仍能建立虚拟局域网，并把这条连接用于 Moonlight 串流。Keynux 同时集成 Tailscale 与 EasyTier：Tailscale 使用账号与 tailnet 管理设备，EasyTier 使用网络名称与网络密码，不依赖账号体系。两者作为“增强”功能由用户在应用管理中按需安装，网络与蓝牙页分别登记为第 5、6 项，按需要启用其中一种。
 
 ```mermaid
 flowchart LR
@@ -34,7 +34,7 @@ flowchart LR
 | `data/apps/tailnet.app` | 应用管理中的 Tailscale 条目 |
 | `data/apps/easytier.app` | 应用管理中的 EasyTier 条目 |
 
-网络服务页可以启动、停止和设置开机自启。Tailscale 的登录与地址查看在“异地组网”应用内完成；EasyTier 的网络名称、密码与共享节点也在对应应用内配置。
+网络与蓝牙页可以启动、停止和设置开机自启。Tailscale 的登录与地址查看在“异地组网”应用内完成；EasyTier 的网络名称、密码与共享节点也在对应应用内配置。
 
 两个后端不进入基础镜像。首次使用前，在“应用管理”的“增强”分类安装对应的“异地组网”条目；安装完成后，`keynux-tailnet`、`keynux-easytier` 与 `tailscaled.service`、`easytier.service` 才具备可执行文件。后续在同一界面按 START 更新已安装的增强功能。
 
@@ -44,7 +44,7 @@ Tailscale 基于 WireGuard，两端登录同一个 tailnet 后自动完成 NAT �
 
 ### H700 配置
 
-1. 在设置中心进入“网络服务”，选择 `Tailscale`，按 A 启动；按 Y 设置开机自启。
+1. 在设置中心进入“网络与蓝牙”，选择 `Tailscale`，按 A 启动；按 Y 设置开机自启。
 2. 从启动器打开 Tailscale 的“异地组网”条目，选择浏览器授权登录，或使用认证密钥登录。
 3. 登录成功后，菜单显示 `Tailscale：已连接，地址 100.x.y.z`。
 4. 脚本化登录时，在 Tailscale 管理台的 Settings → Keys 生成认证密钥，然后执行：
@@ -73,7 +73,7 @@ flowchart LR
 
 ### H700 配置
 
-1. 在设置中心进入“网络服务”，选择 `EasyTier`，按 A 启动；按 Y 设置开机自启。首次启动前需要先写入配置。
+1. 在设置中心进入“网络与蓝牙”，选择 `EasyTier`，按 A 启动；按 Y 设置开机自启。首次启动前需要先写入配置。
 2. 从启动器打开 EasyTier 的“异地组网”条目，选择“创建或修改网络配置”，依次输入网络名称、网络密码与共享节点；共享节点直接回车使用默认值。
 3. 配置完成后选择“启动或重连”。菜单显示 `异地组网：已连接，地址 10.126.126.x` 时表示已经取得虚拟地址。
 4. 也可以使用命令行完成同样操作：
@@ -131,7 +131,7 @@ ping -c 3 <PC 的 EasyTier 地址>
 
 | 现象 | 处理 |
 | --- | --- |
-| 网络服务页显示未安装 | 安装对应软件包 `tailscale` 或 `easytier`，或重新构建包含该包的镜像 |
+| 网络与蓝牙页显示未安装 | 安装对应软件包 `tailscale` 或 `easytier`，或重新构建包含该包的镜像 |
 | Tailscale 显示“服务运行，尚未登录” | 执行 `keynux tailnet up` 完成浏览器授权，或使用认证密钥登录 |
 | Tailscale 无法连接 | 确认两端登录同一 tailnet，检查管理台 ACL 是否允许双方互访 |
 | EasyTier 显示“尚未配置” | 执行 `keynux easytier config <名称> <密码> [共享节点]` |

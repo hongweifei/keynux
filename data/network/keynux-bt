@@ -13,7 +13,8 @@ die() {
 }
 
 require_bluez() {
-	command -v bluetoothctl >/dev/null 2>&1 || die "bluez-utils 未安装"
+	command -v bluetoothctl >/dev/null 2>&1 ||
+		die "蓝牙组件未安装，请在应用管理安装“蓝牙”"
 	systemctl is-active --quiet bluetooth || die "蓝牙服务未运行：systemctl start bluetooth"
 }
 
@@ -31,9 +32,13 @@ status() {
 }
 
 short_status() {
+	if ! command -v bluetoothctl >/dev/null 2>&1; then
+		printf '蓝牙组件未安装'
+		return 0
+	fi
 	if ! systemctl is-active --quiet bluetooth; then
 		printf '蓝牙服务已停止'
-		return
+		return 0
 	fi
 	count=$(bluetoothctl devices Connected 2>/dev/null | wc -l | tr -d ' ')
 	if [ "$count" -gt 0 ]; then

@@ -34,14 +34,14 @@ flowchart LR
 | `keynux version` / `keynux --version` | 只输出版本号 |
 | `keynux doctor` | 检查平台描述、平台标记、机型描述、启动分区、更新公钥、可用空间、电池、软件包服务、桌面会话与更新命令 |
 | `keynux apps ...` | 应用与软件包；无参数时列出应用清单，`list` 与底层 `keynux-pkg apps` 等价 |
-| `keynux services ...` | 网络服务；无参数时列出登记表 |
+| `keynux services ...` | 网络与蓝牙服务；无参数时列出登记表 |
 | `keynux network ...` | 无线网络；无参数时查询状态 |
 | `keynux tailnet ...` | 异地组网；无参数时查询 Tailscale 状态，`up`、`down`、`ip`、`enable` 转发到 `keynux-tailnet` |
 | `keynux easytier ...` | 异地组网；无参数时查询 EasyTier 状态，`config`、`up`、`down`、`ip`、`enable` 转发到 `keynux-easytier` |
 | `keynux bluetooth ...` | 蓝牙；无参数时查询状态 |
 | `keynux update ...` | 系统更新；无参数时查询当前版本与最近更新 |
 | `keynux boot ...` | 启动分区；无参数时查询事务状态 |
-| `keynux open <页面>` | 打开设置、应用管理、网络服务、启动器或电源菜单 |
+| `keynux open <页面>` | 打开设置、应用管理、网络与蓝牙、启动器或电源菜单 |
 | `keynux state` | 输出桌面会话状态 JSON，等价于 `keynuxctl state` |
 | `keynux power <动作>` | 休眠、重启或关机 |
 | `keynux guide` | 打开操作指引 |
@@ -54,8 +54,8 @@ flowchart LR
 
 - 版本来自 `/usr/share/keynux/version`，缺失时回退到 `pacman -Q keynux-meta`。
 - 机型来自 `KEYNUX_DEVICE`、`/etc/keynux/device` 或 `keynuxctl state`，再按 `platform` 字段查找平台描述。
-- 电量来自 `/sys/class/power_supply/BAT*`，网络与蓝牙优先调用各自前端，前端不可用时读取 sysfs。
-- 服务统计来自 `keynux-service --plain list`，只统计登记表内的单元。
+- 电量来自 `/sys/class/power_supply/BAT*`，网络与蓝牙优先调用各自前端，前端不可用时读取 sysfs；蓝牙组件未安装时显示“未安装蓝牙组件”。
+- 服务统计来自 `keynux-service --plain list`，只统计登记表内的单元；登记表包含蓝牙，未安装时计入“未安装”。
 - 更新状态来自 `/var/lib/keynux/updates/current`，不触发网络请求。
 - 桌面状态来自 `keynuxctl state`，显示窗口数与布局，不修改窗口。
 
@@ -73,7 +73,7 @@ network	WLAN 已连接：Keynux
 bluetooth	BT 1
 battery	86%（充电中）
 storage	976.6 MiB / 781 MiB 可用
-services	1 项运行 / 6 项登记
+services	1 项运行 / 7 项登记
 update	最近更新 0.4.0
 desktop	2 个窗口 · 标签布局
 ```
