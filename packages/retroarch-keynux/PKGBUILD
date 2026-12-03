@@ -1,20 +1,25 @@
-# RetroArch 与 libretro 核心集合：元包只声明依赖，由应用管理按需安装。
+# RetroArch 与 libretro 核心集合：元包声明依赖并附带核心信息，由应用管理按需安装。
+# libretro-core-info 与 libretro-pcsx-rearmed 都安装 pcsx_rearmed_libretro.info，
+# 直接同装会触发文件冲突；元包改带八个不重复的核心信息，并替代 libretro-core-info。
 pkgname=retroarch-keynux
 pkgver=0.4.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Keynux RetroArch 与 libretro 核心"
 arch=('any')
 url="https://keynux.invalid"
 license=('MIT')
-depends=('retroarch' 'libretro-core-info'
+depends=('retroarch'
          'libretro-nestopia' 'libretro-snes9x' 'libretro-gambatte' 'libretro-mgba'
          'libretro-genesis-plus-gx' 'libretro-pcsx-rearmed' 'libretro-mupen64plus-next'
          'libretro-beetle-pce' 'libretro-mame'
          'retroarch-assets-xmb' 'retroarch-assets-ozone' 'retroarch-assets-glui')
+makedepends=('libretro-core-info')
+provides=('libretro-core-info')
+conflicts=('libretro-core-info')
 source=()
 
 package() {
-  install -d "$pkgdir/usr/share/keynux"
+  install -d "$pkgdir/usr/share/keynux" "$pkgdir/usr/share/libretro/info"
   cat > "$pkgdir/usr/share/keynux/retroarch-cores" <<'EOF'
 nestopia_libretro.so
 snes9x_libretro.so
@@ -26,4 +31,10 @@ mupen64plus_next_libretro.so
 mednafen_pce_libretro.so
 mame_libretro.so
 EOF
+  # pcsx_rearmed_libretro.info 由核心包自带，其余信息由元包提供。
+  for core in nestopia snes9x gambatte mgba genesis_plus_gx \
+      mupen64plus_next mednafen_pce mame; do
+    install -m644 "/usr/share/libretro/info/${core}_libretro.info" \
+      "$pkgdir/usr/share/libretro/info/${core}_libretro.info"
+  done
 }

@@ -148,7 +148,7 @@ order=100
 
 “增强”分类收录不进入基础镜像的应用：Tailscale、EasyTier、Moonlight、蓝牙、Samba、VNC 与 DLNA 分别使用 `order=10`、`20`、`30`、`40`、`50`、`60`、`70`，保证 `tailnet` 始终排在 `easytier` 前面。基础镜像只保留系统运行必需的组件，这七个包由用户在应用管理中按需安装；Moonlight 通过 `requires=qt6-wayland` 一并安装 Wayland 平台插件。蓝牙使用 `bluez-keynux` 包，安装时带入 `bluez`、`bluez-utils`、控制器配置、UHID 模块与服务启用链接；卸载时一并移除。Samba、VNC 与 DLNA 分别使用 `samba-keynux`、`wayvnc-keynux`、`minidlna-keynux`，安装时带入官方包并提供 Keynux 配置与 systemd 单元。安装时从当前软件仓库取得版本，后续通过 `keynux-pkg upgrade` 或界面“更新”入口升级。
 
-“游戏”分类收录 RetroArch、PortMaster 与 OldBits Hub，分别使用 `order=30`、`40`、`50`。RetroArch 使用 `retroarch-keynux` 元包，依赖前端、核心信息、九个 libretro 核心与三套界面资产；基础镜像不安装这些包。PortMaster 与 OldBits Hub 通过本地 `[keynux]` 仓库提供集成包，包内只有启动器、桌面项与官方发行包下载器，不包含游戏移植运行库或闭源程序本体。用户在应用管理安装后，`post_install` 从官方渠道下载发行包；下载失败时包仍保持已安装，首次启动会重试。PortMaster 运行在 `/roms/ports/PortMaster`，OldBits Hub 运行在 `/roms/ports/oldbits-hub`，游戏放在 `/roms/oldbits`。两个包声明依赖 Python 3；基础镜像已通过 `gdb`、`meson` 等开发包包含 Python，安装这两个应用通常不会新增 Python。PortMaster 另外依赖 `sdl2-compat`（提供 SDL2 ABI）、SDL2_image、SDL2_ttf 与 SDL2_mixer，这些 SDL 依赖只在安装该应用时进入系统。
+“游戏”分类收录 RetroArch、PortMaster 与 OldBits Hub，分别使用 `order=30`、`40`、`50`。RetroArch 使用 `retroarch-keynux` 元包，依赖前端、九个 libretro 核心与三套界面资产；元包自带八个核心信息文件并替代 `libretro-core-info`，PS1 核心自带信息文件，避免同名文件冲突。基础镜像不安装这些包。PortMaster 与 OldBits Hub 通过本地 `[keynux]` 仓库提供集成包，包内只有启动器、桌面项与官方发行包下载器，不包含游戏移植运行库或闭源程序本体。用户在应用管理安装后，`post_install` 从官方渠道下载发行包；下载失败时包仍保持已安装，首次启动会重试。PortMaster 运行在 `/roms/ports/PortMaster`，OldBits Hub 运行在 `/roms/ports/oldbits-hub`，游戏放在 `/roms/oldbits`。两个包声明依赖 Python 3；基础镜像已通过 `gdb`、`meson` 等开发包包含 Python，安装这两个应用通常不会新增 Python。PortMaster 另外依赖 `sdl2-compat`（提供 SDL2 ABI）、SDL2_image、SDL2_ttf 与 SDL2_mixer，这些 SDL 依赖只在安装该应用时进入系统。
 
 新增应用只需放入 `.app` 文件并重新打包 `keynux-pkg`。卸载权限以清单为准，清单之外的包不会被图形界面删除。
 
@@ -184,7 +184,7 @@ order=100
 
 同一包安装 `keynux-pkgd.service` 与 `data/apps/*.app`。`keynux-meta` 依赖 `keynux-pkg`，镜像构建列表包含该包，并在构建阶段 `systemctl enable keynux-pkgd`。`keynux.service` 通过 `Wants` 与 `After` 依赖软件包服务，服务启动失败时图形会话仍可进入，应用管理显示不可用。
 
-镜像构建把 `portmaster`、`oldbits-hub`、`bluez-keynux`、`samba-keynux`、`wayvnc-keynux`、`minidlna-keynux` 与 `retroarch-keynux` 的 `makepkg` 产物写入 `/var/lib/keynux/repo`，通过 `repo-add` 生成本地仓库，并在 `/etc/pacman.conf` 登记 `[keynux]`。这些包不执行 `pacman -U`，因此基础镜像只有仓库元数据，没有启动器、蓝牙组件、文件共享、远程桌面、媒体共享、模拟器前端与核心以及游戏移植运行库；Python 由基础镜像的开发包提供，SDL、BlueZ、Samba、WayVNC、MiniDLNA、RetroArch 与 libretro 依赖不进入基础镜像。应用管理安装时由 pacman 解析依赖并取包。`remove_optional_features()` 会在复用旧 rootfs 时删除可选包及其已下载内容，并清理测试安装可能留下的 SDL 依赖、蓝牙配对状态、Samba 共享配置与状态、VNC 单元、MiniDLNA 配置与缓存、RetroArch 配置与核心目录，保证输出镜像保持基础状态。
+镜像构建把 `portmaster`、`oldbits-hub`、`bluez-keynux`、`samba-keynux`、`wayvnc-keynux`、`minidlna-keynux` 与 `retroarch-keynux` 的 `makepkg` 产物写入 `/var/lib/keynux/repo`，通过 `repo-add` 生成本地仓库，并在 `/etc/pacman.conf` 登记 `[keynux]`。这些包不执行 `pacman -U`，因此基础镜像只有仓库元数据，没有启动器、蓝牙组件、文件共享、远程桌面、媒体共享、模拟器前端与核心以及游戏移植运行库；Python 由基础镜像的开发包提供，SDL、BlueZ、Samba、WayVNC、MiniDLNA、RetroArch 与 libretro 依赖不进入基础镜像。应用管理安装时由 pacman 解析依赖并取包。构建 `retroarch-keynux` 前临时安装 `libretro-core-info`，供元包复制八个核心信息文件，打包后立即卸载，基础镜像不保留该包。`remove_optional_features()` 会在复用旧 rootfs 时删除可选包及其已下载内容，并清理测试安装可能留下的 SDL 依赖、蓝牙配对状态、Samba 共享配置与状态、VNC 单元、MiniDLNA 配置与缓存、RetroArch 配置与核心目录，保证输出镜像保持基础状态。
 
 ## 验收
 

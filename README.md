@@ -50,7 +50,7 @@
 18. **异地组网**：Tailscale 与 EasyTier 不进入基础镜像，用户在“应用管理”的“增强”分类按需安装；安装后作为两个网络服务登记项，由设置中心分别启停与设置开机自启。`keynux-tailnet` 封装 Tailscale 登录、地址查询与断开，`keynux-easytier` 封装 EasyTier 网络名称与密码写入、地址查询与断开，启动器提供两个终端入口。两端加入同一虚拟网络后，Moonlight 用 PC 在该网络中的地址手动添加主机，不依赖公网 IP 或路由器端口映射。
 19. **蓝牙**：`bluez-keynux` 不进入基础镜像，用户在“应用管理”的“增强”分类安装；包内只有前端、控制器配置、UHID 模块与服务启用链接，依赖由 pacman 解析。设置中心“网络与蓝牙”页显示未安装状态与包名，安装后可启停服务与设置开机自启；`keynux-bt` 负责扫描、配对、连接、断开与状态查询，顶栏只在组件与控制器都存在时显示 BT。
 20. **文件共享、远程桌面与媒体共享**：Samba、VNC、DLNA 不进入基础镜像，分别由 `samba-keynux`、`wayvnc-keynux`、`minidlna-keynux` 提供 Keynux 配置与 systemd 单元。Samba 共享当前用户目录并要求 Samba 密码；WayVNC 只监听 `127.0.0.1:5900`，通过 SSH 隧道访问；MiniDLNA 只索引 `/roms`。三项在设置中心“网络与蓝牙”页显示状态，可启停与设置开机自启。
-21. **模拟器核心**：RetroArch 与九个 libretro 核心不进入基础镜像，应用管理的“RetroArch 与核心”安装 `retroarch-keynux` 元包；元包依赖前端、核心信息、九个核心与三套界面资产。游戏库按扩展名映射核心，街机 `zip` 使用 MAME 核心。
+21. **模拟器核心**：RetroArch 与九个 libretro 核心不进入基础镜像，应用管理的“RetroArch 与核心”安装 `retroarch-keynux` 元包；元包依赖前端、九个核心与三套界面资产，并自带八个核心信息文件替代 `libretro-core-info`。游戏库按扩展名映射核心，街机 `zip` 使用 MAME 核心。
 
 ## 目录结构
 

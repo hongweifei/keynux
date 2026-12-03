@@ -216,7 +216,9 @@ install_base() {
 remove_optional_features() {
   log "移除基础镜像中的可选功能"
   local package
+  local installed
   local present=()
+  installed=$(arch-chroot "$ROOT" pacman -Qq)
   for package in moonlight-qt tailscale easytier easytier-core easytier-cli \
       portmaster oldbits-hub bluez-keynux bluez bluez-utils \
       samba samba-keynux wayvnc wayvnc-keynux minidlna minidlna-keynux \
@@ -224,7 +226,7 @@ remove_optional_features() {
       libretro-gambatte libretro-mgba libretro-genesis-plus-gx libretro-pcsx-rearmed \
       libretro-mupen64plus-next libretro-beetle-pce libretro-mame \
       retroarch-assets-xmb retroarch-assets-ozone retroarch-assets-glui; do
-    if arch-chroot "$ROOT" pacman -Q "$package" >/dev/null 2>&1; then
+    if [[ $'\n'"$installed"$'\n' == *$'\n'"$package"$'\n'* ]]; then
       present+=("$package")
     fi
   done
@@ -274,7 +276,7 @@ remove_optional_features() {
     "$ROOT/etc/systemd/system/multi-user.target.wants/wayvnc.service" \
     "$ROOT/etc/systemd/system/multi-user.target.wants/minidlna.service"
   # RetroArch 与模拟器核心按需安装；复用旧 rootfs 时清理前端、核心、资产与用户配置。
-  rm -rf "$ROOT/usr/lib/libretro" "$ROOT/usr/share/retroarch"
+  rm -rf "$ROOT/usr/lib/libretro" "$ROOT/usr/share/libretro" "$ROOT/usr/share/retroarch"
   rm -f "$ROOT/etc/retroarch.cfg" \
     "$ROOT/usr/share/applications/com.libretro.RetroArch.desktop" \
     "$ROOT/usr/share/keynux/retroarch-cores"
@@ -314,6 +316,8 @@ for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keyn
   pacman -U --noconfirm "$package_file"
 done
 # 可选功能只进入本地仓库，不安装进基础镜像；应用管理安装时再由 pacman 取包。
+# RetroArch 元包在打包时复制八个核心信息文件，构建期临时安装 libretro-core-info。
+pacman -S --noconfirm --needed libretro-core-info
 for pkg in portmaster oldbits-hub bluez-keynux samba-keynux wayvnc-keynux minidlna-keynux retroarch-keynux; do
   rm -f "$pkg"/"$pkg"-*.pkg.tar.*
   # 可选功能的依赖不在基础镜像内；只打包，由应用管理安装时解析依赖。
@@ -324,6 +328,8 @@ for pkg in portmaster oldbits-hub bluez-keynux samba-keynux wayvnc-keynux minidl
   repo-add /var/lib/keynux/repo/keynux.db.tar.gz \
     "/var/lib/keynux/repo/${package_file##*/}"
 done
+# 核心信息已进入元包，基础镜像不保留 libretro-core-info，避免与 PS1 核心文件冲突。
+pacman -Rns --noconfirm libretro-core-info
 INNER
   arch-chroot "$ROOT" env KEYNUX_SKIP_INSTALLED="${KEYNUX_SKIP_INSTALLED:-0}" bash /home/keynux/keynux/build.sh
 }

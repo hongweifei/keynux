@@ -2,7 +2,7 @@
 
 游戏库将 ROM 目录、核心选择与 RetroArch 启动整合为桌面内的完整链路。扫描与核心映射位于 `src/game/library.c`；界面复用启动器的 3×3 卡片与分页，文件系统逻辑保留在游戏库模块。
 
-RetroArch 与核心不进入基础镜像。用户在应用管理安装“RetroArch 与核心”，对应包 `retroarch-keynux` 依赖 `retroarch`、`libretro-core-info`、九个核心与三套界面资产；安装完成后游戏库直接读取 `/usr/lib/libretro`。
+RetroArch 与核心不进入基础镜像。用户在应用管理安装“RetroArch 与核心”，对应包 `retroarch-keynux` 依赖 `retroarch`、九个核心与三套界面资产；元包自带八个核心信息文件并替代 `libretro-core-info`，PS1 核心自带信息文件，避免同名文件冲突。安装完成后游戏库直接读取 `/usr/lib/libretro`。
 
 ## 链路
 
@@ -110,5 +110,5 @@ QEMU 验收使用桩 `retroarch` 记录参数，覆盖 640/720 游戏库、应�
 
 - 当前列表仅使用文件名、系统与核心状态。
 - 收藏、最近游玩、存档管理与每游戏核心覆盖列入后续范围。
-- `zip` 统一使用 FBA 核心，街机平台按扩展名识别。
+- `zip` 统一使用 MAME 核心，街机平台按扩展名识别。
 - 核心包与 RetroArch 由 `retroarch-keynux` 元包提供，`keynux-meta` 不包含这些依赖；未安装时游戏库保留条目并提示核心缺失。
