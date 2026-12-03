@@ -45,7 +45,7 @@ ssh -L 5900:127.0.0.1:5900 keynux@<设备地址>
 vncviewer 127.0.0.1:5900
 ```
 
-`wayvnc.service` 以 `keynux` 用户连接 `/run/user/1000/wayland-0`，在桌面会话启动后运行；停止服务即关闭远程桌面。需要局域网直连时，应自行修改单元中的监听地址，并配置 `enable_auth`、证书与密码，或改用 `enable_pam`。
+`wayvnc.service` 以 `keynux` 用户连接 `$XDG_RUNTIME_DIR/wayland-0`，在桌面会话启动后运行；停止服务即关闭远程桌面。需要局域网直连时，应自行修改单元中的监听地址，并配置 `enable_auth`、证书与密码，或改用 `enable_pam`。
 
 MiniDLNA 只索引 `/roms`，不共享 `/home`，媒体库缓存位于 `/var/cache/minidlna`。默认服务名为 `Keynux`，端口 8200；电视或播放器通过 DLNA 发现后即可浏览 `/roms` 下的音频、视频与图片。修改 `/etc/keynux/minidlna.conf` 后执行 `sudo systemctl restart minidlna.service`，首次索引大目录需要等待扫描完成。
 
