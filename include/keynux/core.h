@@ -65,6 +65,10 @@ struct kx_config {
 	char *font_path;
 	char *game_dirs;
 	char *core_dir;
+	char *keyboard_model;
+	char *keyboard_layout;
+	char *keyboard_variant;
+	char *keyboard_options;
 	int default_width;
 	int default_height;
 	enum kx_layout_mode layout_mode;

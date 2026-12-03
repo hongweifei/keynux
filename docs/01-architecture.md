@@ -7,8 +7,8 @@
 | 屏幕 | 内屏 640x480；外接最高 1280x720 | 单窗口覆盖工作区；顶栏常驻 28px；大屏按 1.5 倍字号排版 |
 | 内存 | 1GB LPDDR4 | 合成器常驻预算控制在 50MB 以内；LVGL 绘制缓冲按输出尺寸分配；默认 zram 与 512MiB 交换文件 |
 | GPU | Mali-G31 MP2（Panfrost） | 场景合成使用 GLES2；桌面 UI 由 LVGL 在 CPU 绘制 |
-| 输入 | 十字键、ABXY、L1/R1、L2/R2、Select/Start、Menu；H 机型另有双摇杆 | 指针与快捷键全部由按键组合产生 |
-| 会话 | 无鼠标、无物理键盘 | 屏幕键盘作为按需启动的 layer-shell 客户端 |
+| 输入 | 十字键、ABXY、L1/R1、L2/R2、Select/Start、Menu；H 机型另有双摇杆；USB/蓝牙键盘鼠标 | 指针与快捷键由按键组合、实体鼠标和实体键盘共同产生 |
+| 会话 | USB 与蓝牙键盘鼠标经 libinput 接入 | 屏幕键盘作为按需启动的 layer-shell 客户端 |
 
 ## 分层
 

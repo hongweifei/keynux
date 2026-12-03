@@ -2,6 +2,7 @@
  *
  * 本文件只负责 Wayland seat 层；手柄设备管理与组合键语义在 input/ 中。 */
 #include "keynux/core.h"
+#include "keynux/config.h"
 #include "keynux/focus.h"
 #include "keynux/layout.h"
 #include "keynux/input.h"
@@ -38,6 +39,7 @@ struct kx_keyboard {
 	struct wl_list link;
 	struct kx_server *server;
 	struct wlr_keyboard *wlr_keyboard;
+	uint32_t consumed_keycode;
 	struct wl_listener modifiers;
 	struct wl_listener key;
 	struct wl_listener destroy;
@@ -109,6 +111,7 @@ static void process_cursor_motion(struct kx_server *server,
 		wlr_output_layout_get_box(server->output_layout, NULL, &box);
 		double top = box.height - server->osk_height;
 		if (ly >= top) {
+			kx_input_pointer_region(server->input, false);
 			snprintf(server->last_hit, sizeof(server->last_hit), "osk");
 			server->last_hit_x = (int)lx;
 			server->last_hit_y = (int)(ly - top);
@@ -130,6 +133,7 @@ static void process_cursor_motion(struct kx_server *server,
 				view_for_surface(server, top_surface) == NULL &&
 				wlr_surface_point_accepts_input(top_surface,
 					layer_x, layer_y)) {
+			kx_input_pointer_region(server->input, false);
 			snprintf(server->last_hit, sizeof(server->last_hit), "layer");
 			server->last_hit_x = (int)layer_x;
 			server->last_hit_y = (int)layer_y;
@@ -143,6 +147,15 @@ static void process_cursor_motion(struct kx_server *server,
 	}
 
 	if (view != NULL && surface != NULL && pointer_passthrough) {
+		/* 进入另一个客户端时恢复默认光标；该客户端随后可再次请求隐藏。 */
+		struct wlr_surface *focused =
+			server->seat->pointer_state.focused_surface;
+		if (focused == NULL ||
+				wlr_surface_get_root_surface(focused) !=
+					wlr_surface_get_root_surface(surface)) {
+			kx_input_pointer_region(server->input, false);
+		}
+		kx_input_pointer_region(server->input, true);
 		snprintf(server->last_hit, sizeof(server->last_hit), "view");
 		server->last_hit_x = (int)sx;
 		server->last_hit_y = (int)sy;
@@ -155,6 +168,7 @@ static void process_cursor_motion(struct kx_server *server,
 		return;
 	}
 
+	kx_input_pointer_region(server->input, false);
 	snprintf(server->last_hit, sizeof(server->last_hit), "none");
 	server->last_hit_x = (int)lx;
 	server->last_hit_y = (int)ly;
@@ -235,9 +249,11 @@ static void update_drag(struct kx_server *server) {
 	kx_ui_update_all(server);
 }
 
-static void handle_cursor_motion(struct wl_listener *listener, void *data) {	struct kx_server *server =
+static void handle_cursor_motion(struct wl_listener *listener, void *data) {
+	struct kx_server *server =
 		wl_container_of(listener, server, cursor_motion);
 	struct wlr_pointer_motion_event *event = data;
+	kx_input_mouse_activity(server->input);
 	wlr_cursor_move(server->cursor, &event->pointer->base,
 		event->delta_x, event->delta_y);
 	if (server->drag_view != NULL) {
@@ -253,6 +269,7 @@ static void handle_cursor_motion_absolute(struct wl_listener *listener,
 	struct kx_server *server =
 		wl_container_of(listener, server, cursor_motion_absolute);
 	struct wlr_pointer_motion_absolute_event *event = data;
+	kx_input_mouse_activity(server->input);
 	wlr_cursor_warp_absolute(server->cursor, &event->pointer->base,
 		event->x, event->y);
 	if (server->drag_view != NULL) {
@@ -267,6 +284,8 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
 		wl_container_of(listener, server, cursor_button);
 	struct wlr_pointer_button_event *event = data;
 
+	kx_input_mouse_activity(server->input);
+
 	/* 游戏直通：鼠标按键直接交给游戏，不触发界面、拖动或缩放 */
 	if (server->game_mode) {
 		wlr_seat_pointer_notify_button(server->seat, event->time_msec,
@@ -277,6 +296,7 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
 	if (event->button == BTN_LEFT) {
 		bool pressed = event->state == WL_POINTER_BUTTON_STATE_PRESSED;
 		if (kx_ui_pointer_button(server, pressed)) {
+			kx_input_pointer_region(server->input, false);
 			kx_ui_tick(server);
 			return;
 		}
@@ -315,6 +335,29 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
 static void handle_cursor_axis(struct wl_listener *listener, void *data) {
 	struct kx_server *server = wl_container_of(listener, server, cursor_axis);
 	struct wlr_pointer_axis_event *event = data;
+	kx_input_mouse_activity(server->input);
+	/* 合成器界面优先接管滚轮；触控板的高频小增量按 60 ms 节流。 */
+	if (kx_ui_pointer_contains(server, server->cursor->x,
+			server->cursor->y)) {
+		kx_input_pointer_region(server->input, false);
+		double delta = event->delta != 0.0 ? event->delta :
+			(double)event->delta_discrete;
+		uint32_t elapsed = event->time_msec -
+			server->input->last_scroll_ms;
+		if (delta != 0.0 && elapsed >= 60) {
+			enum kx_btn button;
+			if (event->orientation == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+				button = delta > 0 ? KX_BTN_DOWN : KX_BTN_UP;
+			} else {
+				button = delta > 0 ? KX_BTN_RIGHT : KX_BTN_LEFT;
+			}
+			server->input->last_scroll_ms = event->time_msec;
+			kx_ui_handle_button(server, button, true);
+			kx_ui_handle_button(server, button, false);
+			kx_ui_tick(server);
+		}
+		return;
+	}
 	wlr_seat_pointer_notify_axis(server->seat, event->time_msec,
 		event->orientation, event->delta, event->delta_discrete,
 		event->source, event->relative_direction);
@@ -332,6 +375,7 @@ static void handle_request_set_cursor(struct wl_listener *listener,
 	struct wlr_seat_pointer_request_set_cursor_event *event = data;
 
 	if (!kx_input_pointer_mode(server->input)) {
+		server->input->cursor_hidden = event->surface == NULL;
 		if (event->surface != NULL) {
 			wlr_cursor_set_surface(server->cursor, event->surface,
 				event->hotspot_x, event->hotspot_y);
@@ -377,6 +421,73 @@ static bool handle_volume_key(struct kx_server *server, xkb_keysym_t sym) {
 		(delta[0] == '5' && delta[1] == '%' && delta[2] == '+' ?
 			"音量提高 5%" : "音量降低 5%"));
 	return true;
+}
+
+static bool modifier_active(struct wlr_keyboard *keyboard, const char *name) {
+	return xkb_state_mod_name_is_active(keyboard->xkb_state, name,
+		XKB_STATE_MODS_EFFECTIVE) > 0;
+}
+
+static bool handle_desktop_shortcut(struct kx_server *server,
+		struct wlr_keyboard *keyboard, struct wlr_keyboard_key_event *event,
+		const xkb_keysym_t *syms, int count) {
+	if (event->state != WL_KEYBOARD_KEY_STATE_PRESSED) {
+		return false;
+	}
+	bool alt = modifier_active(keyboard, XKB_MOD_NAME_ALT);
+	bool logo = modifier_active(keyboard, XKB_MOD_NAME_LOGO);
+	if (!alt && !logo) {
+		return false;
+	}
+	bool ui_capture = kx_ui_captures_keyboard(server);
+
+	for (int i = 0; i < count; i++) {
+		xkb_keysym_t sym = syms[i];
+		/* 桌面覆盖层接管键盘时只保留 Super+Space 退出入口，
+		 * 避免快捷键作用到被遮挡的应用。 */
+		if (ui_capture) {
+			if (logo && sym == XKB_KEY_space) {
+				kx_ui_launcher_toggle(server);
+				return true;
+			}
+			continue;
+		}
+		if (alt && (sym == XKB_KEY_Tab || sym == XKB_KEY_ISO_Left_Tab)) {
+			bool reverse = modifier_active(keyboard, XKB_MOD_NAME_SHIFT);
+			kx_layout_focus_next(server, reverse ? -1 : 1);
+			kx_ui_toast(server, reverse ? "切换到上一标签" : "切换到下一标签");
+			return true;
+		}
+		if (alt && sym == XKB_KEY_F4) {
+			if (server->active != NULL) {
+				kx_layout_close_active(server);
+				kx_ui_toast(server, "关闭窗口");
+				return true;
+			}
+			return false;
+		}
+		if (!logo) {
+			continue;
+		}
+		if (sym == XKB_KEY_space) {
+			kx_ui_launcher_toggle(server);
+			return true;
+		}
+		if (sym == XKB_KEY_q) {
+			if (server->active != NULL) {
+				kx_layout_close_active(server);
+				kx_ui_toast(server, "关闭窗口");
+				return true;
+			}
+			return false;
+		}
+		if (sym == XKB_KEY_Return || sym == XKB_KEY_KP_Enter) {
+			kx_spawn(server->config.terminal);
+			kx_ui_toast(server, "打开终端");
+			return true;
+		}
+	}
+	return false;
 }
 
 static bool ui_key_for_sym(xkb_keysym_t sym, enum kx_btn *button) {
@@ -429,8 +540,24 @@ static void handle_keyboard_key(struct wl_listener *listener, void *data) {
 	const xkb_keysym_t *syms = NULL;
 	int count = xkb_state_key_get_syms(wlr_keyboard->xkb_state, keycode, &syms);
 
-	/* 电源键由合成器统一处理，游戏模式与桌面模式都不得落入应用。 */
-	if (keycode == KEY_POWER) {
+	/* 被桌面快捷键消费的按键，其释放事件也由合成器吞掉，
+	 * 避免应用收到没有对应按下的释放事件。 */
+	if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED &&
+			keyboard->consumed_keycode == event->keycode) {
+		keyboard->consumed_keycode = 0;
+		return;
+	}
+
+	/* 电源键由合成器统一处理，游戏模式与桌面模式都不得落入应用。
+	 * 以 keysym 判断，兼容不同键盘布局与按键上报路径。 */
+	bool power = false;
+	for (int i = 0; i < count; i++) {
+		if (syms[i] == XKB_KEY_XF86PowerOff) {
+			power = true;
+			break;
+		}
+	}
+	if (power) {
 		if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 			if (server->game_mode ||
 					server->config.power_key_action ==
@@ -459,6 +586,12 @@ static void handle_keyboard_key(struct wl_listener *listener, void *data) {
 		}
 	}
 	if (consumed) {
+		return;
+	}
+
+	/* 桌面快捷键先于输入法与界面分发；游戏模式已在上面整体让给应用。 */
+	if (handle_desktop_shortcut(server, wlr_keyboard, event, syms, count)) {
+		keyboard->consumed_keycode = event->keycode;
 		return;
 	}
 
@@ -527,20 +660,61 @@ static void handle_keyboard_destroy(struct wl_listener *listener, void *data) {
 	kx_seat_update_capabilities(server);
 }
 
-static void attach_keyboard(struct kx_server *server,
+static const char *keyboard_value(const char *configured, const char *name) {
+	if (configured != NULL && *configured != '\0') {
+		return configured;
+	}
+	const char *value = getenv(name);
+	return value != NULL && *value != '\0' ? value : NULL;
+}
+
+static bool attach_keyboard(struct kx_server *server,
 		struct wlr_keyboard *wlr_keyboard) {
-	struct xkb_rule_names rules = {0};
+	const struct kx_config *config = &server->config;
+	struct xkb_rule_names rules = {
+		.model = keyboard_value(config->keyboard_model, "XKB_DEFAULT_MODEL"),
+		.layout = keyboard_value(config->keyboard_layout, "XKB_DEFAULT_LAYOUT"),
+		.variant = keyboard_value(config->keyboard_variant,
+			"XKB_DEFAULT_VARIANT"),
+		.options = keyboard_value(config->keyboard_options,
+			"XKB_DEFAULT_OPTIONS"),
+	};
+
+	/* 先分配状态再改键映射：后续步骤失败时键盘不加入 seat，也不留下半成品。 */
+	struct kx_keyboard *keyboard = calloc(1, sizeof(*keyboard));
+	if (keyboard == NULL) {
+		wlr_log(WLR_ERROR, "无法为键盘分配状态");
+		return false;
+	}
+	keyboard->server = server;
+	keyboard->wlr_keyboard = wlr_keyboard;
+
 	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (context == NULL) {
+		wlr_log(WLR_ERROR, "无法创建键盘布局上下文");
+		free(keyboard);
+		return false;
+	}
 	struct xkb_keymap *keymap = xkb_keymap_new_from_names(context, &rules,
 		XKB_KEYMAP_COMPILE_NO_FLAGS);
+	if (keymap == NULL) {
+		wlr_log(WLR_ERROR, "键盘布局 %s 无法编译，回退系统默认布局",
+			rules.layout != NULL ? rules.layout : "默认");
+		struct xkb_rule_names fallback = {0};
+		keymap = xkb_keymap_new_from_names(context, &fallback,
+			XKB_KEYMAP_COMPILE_NO_FLAGS);
+	}
+	if (keymap == NULL) {
+		wlr_log(WLR_ERROR, "系统没有可用的键盘布局，跳过该键盘");
+		xkb_context_unref(context);
+		free(keyboard);
+		return false;
+	}
 	wlr_keyboard_set_keymap(wlr_keyboard, keymap);
 	xkb_keymap_unref(keymap);
 	xkb_context_unref(context);
 	wlr_keyboard_set_repeat_info(wlr_keyboard, 25, 400);
-
-	struct kx_keyboard *keyboard = calloc(1, sizeof(*keyboard));
-	keyboard->server = server;
-	keyboard->wlr_keyboard = wlr_keyboard;
+	kx_config_export_keyboard(config);
 
 	keyboard->key.notify = handle_keyboard_key;
 	wl_signal_add(&wlr_keyboard->events.key, &keyboard->key);
@@ -557,6 +731,7 @@ static void attach_keyboard(struct kx_server *server,
 			wlr_keyboard->num_keycodes, &wlr_keyboard->modifiers);
 	}
 	kx_seat_update_capabilities(server);
+	return true;
 }
 
 static void handle_new_input(struct wl_listener *listener, void *data) {
@@ -569,6 +744,11 @@ static void handle_new_input(struct wl_listener *listener, void *data) {
 		break;
 	case WLR_INPUT_DEVICE_POINTER:
 		wlr_cursor_attach_input_device(server->cursor, device);
+		if (server->input != NULL) {
+			server->input->physical_pointer = true;
+			wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr,
+				"left_ptr");
+		}
 		break;
 	case WLR_INPUT_DEVICE_SWITCH:
 		kx_power_add_switch(server, device);

@@ -68,6 +68,7 @@ struct kx_server *kx_server_create(const char *config_path, bool headless,
 			access(user_config, R_OK) == 0) {
 		kx_config_load(&server->config, user_config);
 	}
+	kx_config_export_keyboard(&server->config);
 	kx_games_init(server->config.game_dirs, server->config.core_dir);
 	kx_ui_init(server->config.font_path);
 	server->headless = headless;

@@ -41,6 +41,10 @@ void kx_config_init(struct kx_config *config) {
 	config->font_path = strdup("/usr/share/fonts/keynux/KeynuxSans.otf");
 	config->game_dirs = strdup(KX_DEFAULT_GAME_DIRS);
 	config->core_dir = strdup(KX_DEFAULT_CORE_DIR);
+	config->keyboard_model = strdup("");
+	config->keyboard_layout = strdup("");
+	config->keyboard_variant = strdup("");
+	config->keyboard_options = strdup("");
 	config->default_width = 640;
 	config->default_height = 480;
 	config->layout_mode = KX_LAYOUT_TABBED;
@@ -71,6 +75,14 @@ static void parse_pair(struct kx_config *config, const char *key,
 		dup_string(&config->game_dirs, value);
 	} else if (strcmp(key, "core_dir") == 0) {
 		dup_string(&config->core_dir, value);
+	} else if (strcmp(key, "keyboard_model") == 0) {
+		dup_string(&config->keyboard_model, value);
+	} else if (strcmp(key, "keyboard_layout") == 0) {
+		dup_string(&config->keyboard_layout, value);
+	} else if (strcmp(key, "keyboard_variant") == 0) {
+		dup_string(&config->keyboard_variant, value);
+	} else if (strcmp(key, "keyboard_options") == 0) {
+		dup_string(&config->keyboard_options, value);
 	} else if (strcmp(key, "default_width") == 0) {
 		config->default_width = atoi(value);
 	} else if (strcmp(key, "default_height") == 0) {
@@ -176,6 +188,24 @@ void kx_config_load(struct kx_config *config, const char *path) {
 	}
 }
 
+void kx_config_export_keyboard(const struct kx_config *config) {
+	if (config == NULL) {
+		return;
+	}
+	if (config->keyboard_model != NULL && *config->keyboard_model != '\0') {
+		setenv("XKB_DEFAULT_MODEL", config->keyboard_model, 1);
+	}
+	if (config->keyboard_layout != NULL && *config->keyboard_layout != '\0') {
+		setenv("XKB_DEFAULT_LAYOUT", config->keyboard_layout, 1);
+	}
+	if (config->keyboard_variant != NULL && *config->keyboard_variant != '\0') {
+		setenv("XKB_DEFAULT_VARIANT", config->keyboard_variant, 1);
+	}
+	if (config->keyboard_options != NULL && *config->keyboard_options != '\0') {
+		setenv("XKB_DEFAULT_OPTIONS", config->keyboard_options, 1);
+	}
+}
+
 bool kx_config_user_path(char *out, size_t size) {
 	if (out == NULL || size == 0) {
 		return false;
@@ -263,6 +293,14 @@ bool kx_config_save(const struct kx_config *config, const char *path) {
 		? config->osk_command : "");
 	fprintf(file, "font_path = %s\n", config->font_path != NULL
 		? config->font_path : "");
+	fprintf(file, "keyboard_model = %s\n",
+		config->keyboard_model != NULL ? config->keyboard_model : "");
+	fprintf(file, "keyboard_layout = %s\n",
+		config->keyboard_layout != NULL ? config->keyboard_layout : "");
+	fprintf(file, "keyboard_variant = %s\n",
+		config->keyboard_variant != NULL ? config->keyboard_variant : "");
+	fprintf(file, "keyboard_options = %s\n",
+		config->keyboard_options != NULL ? config->keyboard_options : "");
 	fprintf(file, "default_width = %d\n", config->default_width);
 	fprintf(file, "default_height = %d\n", config->default_height);
 	fprintf(file, "layout_mode = %s\n", layout_value(config->layout_mode));
@@ -312,10 +350,18 @@ void kx_config_finish(struct kx_config *config) {
 	free(config->font_path);
 	free(config->game_dirs);
 	free(config->core_dir);
+	free(config->keyboard_model);
+	free(config->keyboard_layout);
+	free(config->keyboard_variant);
+	free(config->keyboard_options);
 	config->terminal = NULL;
 	config->osk_command = NULL;
 	config->ime_command = NULL;
 	config->font_path = NULL;
 	config->game_dirs = NULL;
 	config->core_dir = NULL;
+	config->keyboard_model = NULL;
+	config->keyboard_layout = NULL;
+	config->keyboard_variant = NULL;
+	config->keyboard_options = NULL;
 }

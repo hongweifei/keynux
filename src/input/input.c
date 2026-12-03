@@ -309,13 +309,42 @@ void kx_input_update_stick(struct kx_input *input, int axis, int value,
 }
 
 static void update_cursor_visibility(struct kx_input *input) {
-	bool active = kx_input_pointer_mode(input);
 	struct kx_server *server = input->server;
-	if (active) {
+	bool visible = kx_input_pointer_mode(input) ||
+		(input->physical_pointer && !input->cursor_hidden &&
+			!input->game_mode);
+	if (visible) {
 		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, "left_ptr");
 	} else {
 		wlr_cursor_set_surface(server->cursor, NULL, 0, 0);
-		wlr_seat_pointer_clear_focus(server->seat);
+		/* 没有实体鼠标时清掉悬停焦点，避免退出指针模式后残留高亮。 */
+		if (!input->physical_pointer) {
+			wlr_seat_pointer_clear_focus(server->seat);
+		}
+	}
+}
+
+void kx_input_mouse_activity(struct kx_input *input) {
+	if (input == NULL) {
+		return;
+	}
+	if (!input->physical_pointer) {
+		input->physical_pointer = true;
+		if (!input->game_mode && !input->cursor_hidden) {
+			update_cursor_visibility(input);
+		}
+	}
+}
+
+void kx_input_pointer_region(struct kx_input *input, bool over_client) {
+	if (input == NULL || over_client || input->game_mode) {
+		return;
+	}
+	/* 离开客户端表面后恢复合成器光标；客户端隐藏的光标不再延续。 */
+	input->cursor_hidden = false;
+	if (input->physical_pointer || kx_input_pointer_mode(input)) {
+		wlr_cursor_set_xcursor(input->server->cursor,
+			input->server->cursor_mgr, "left_ptr");
 	}
 }
 
@@ -392,6 +421,7 @@ void kx_input_set_game_mode(struct kx_input *input, bool enabled) {
 	input->chord_consumed = false;
 	input->locked = false;
 	input->client_wants = false;
+	input->cursor_hidden = enabled;
 	input->tap_until_ms = 0;
 	if (enabled && input->osk_pid > 0) {
 		kx_input_hide_osk(input);

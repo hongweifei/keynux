@@ -21,6 +21,7 @@ WM="$BUILD/keynux-wm"
 CTL="$BUILD/keynuxctl"
 FOOT=$(command -v foot || true)
 WVKBD=${WVKBD:-$(command -v wvkbd-mobintl || command -v wvkbd || true)}
+WTYPE=${WTYPE:-$(command -v wtype || true)}
 
 [ -x "$WM" ] || { echo "缺少 $WM，请先构建"; exit 2; }
 [ -x "$CTL" ] || { echo "缺少 $CTL，请先构建"; exit 2; }
@@ -59,6 +60,11 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1（期望 $3，实际 $2
 
 ctl() {
 	KEYNUX_SOCKET="$SOCKET" "$CTL" "$@" 2>/dev/null
+}
+
+wkey() {
+	WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR="$RUNTIME" \
+		"$WTYPE" -s 50 "$@" 2>/dev/null
 }
 
 state_field() {
@@ -194,6 +200,34 @@ check "tab.next 循环到第一个标签" "$(state_active)" "0"
 
 ctl tab.activate 1 >/dev/null
 check "tab.activate 指定标签" "$(state_active)" "1"
+
+echo "== 实体键盘快捷键"
+if [ -n "$WTYPE" ]; then
+	wkey -M alt -k Tab -m alt
+	sleep 0.2
+	check "Alt+Tab 切换到下一标签" "$(state_active)" "0"
+	wkey -M alt -M shift -k Tab -m shift -m alt
+	sleep 0.2
+	check "Alt+Shift+Tab 切换到上一标签" "$(state_active)" "1"
+	wkey -M logo -k space -m logo
+	sleep 0.2
+	check "Super+Space 打开启动器" "$(state_launcher open)" "true"
+	wkey -M logo -k space -m logo
+	sleep 0.2
+	check "Super+Space 关闭启动器" "$(state_launcher open)" "false"
+	start_app smokeC
+	wait_views 3 "第三个窗口映射"
+	wkey -M alt -k F4 -m alt
+	wait_views 2 "Alt+F4 关闭当前窗口"
+	wkey -k XF86PowerOff
+	sleep 0.2
+	check "电源键打开电源菜单" "$(state_power open)" "true"
+	wkey -k XF86PowerOff
+	sleep 0.2
+	check "电源键关闭电源菜单" "$(state_power open)" "false"
+else
+	echo "  跳过：未找到 wtype"
+fi
 
 echo "== 启动器与提示"
 ctl launcher.toggle >/dev/null

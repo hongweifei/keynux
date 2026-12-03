@@ -91,10 +91,12 @@ sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共�
 `tests/smoke.sh` 在无显示设备的环境启动合成器（headless 后端 + pixman 渲染），逐项断言并通过 IPC 读取状态：
 
 ```sh
-WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
+WVKBD=/path/to/wvkbd-mobintl WTYPE=/path/to/wtype tests/smoke.sh
 ```
 
-覆盖 66 项：
+`wtype` 用于通过 `zwp_virtual_keyboard_v1` 注入实体键盘快捷键，缺失时跳过对应断言；`wvkbd` 缺失时跳过屏幕键盘断言。
+
+覆盖 74 项：
 
 | 分组 | 断言 |
 | --- | --- |
@@ -103,6 +105,7 @@ WVKBD=/path/to/wvkbd-mobintl tests/smoke.sh
 | 窗口 | 初始 0 标签；第一个窗口映射并成为活动标签；第二个窗口成为新活动标签 |
 | 状态 | `tabBar` 以 JSON 布尔值输出，避免字符串与布尔值混用 |
 | 标签 | `tab.next` 循环、`tab.activate` 精确切换 |
+| 实体键盘 | `wtype` 注入 Alt+Tab 与 Alt+Shift+Tab 切换标签、Super+Space 开关启动器、Alt+F4 关闭窗口、电源键开关电源菜单（无 wtype 时跳过这 8 项） |
 | 启动器 | 打开与关闭后合成器存活、标签数不变、方向键移动焦点 |
 | 设置中心 | 打开成功；切换并恢复布局；调整指针死区并写入用户配置；B 返回启动器 |
 | 应用管理 | 打开成功；初始焦点落在首项；B 返回启动器；关闭后启动器可见；设置第 8 行进入并返回设置中心 |
