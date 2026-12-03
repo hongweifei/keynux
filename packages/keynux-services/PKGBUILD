@@ -1,7 +1,7 @@
 # 网络服务管理：登记表与 keynux-service 命令行。软件包安装由用户按需完成。
 pkgname=keynux-services
 pkgver=0.4.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Keynux 网络服务登记表与 systemd 服务管理命令"
 arch=('any')
 url="https://keynux.invalid"
