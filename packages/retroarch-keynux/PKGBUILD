@@ -1,0 +1,29 @@
+# RetroArch 与 libretro 核心集合：元包只声明依赖，由应用管理按需安装。
+pkgname=retroarch-keynux
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Keynux RetroArch 与 libretro 核心"
+arch=('any')
+url="https://keynux.invalid"
+license=('MIT')
+depends=('retroarch' 'libretro-core-info'
+         'libretro-nestopia' 'libretro-snes9x' 'libretro-gambatte' 'libretro-mgba'
+         'libretro-genesis-plus-gx' 'libretro-pcsx-rearmed' 'libretro-mupen64plus-next'
+         'libretro-beetle-pce' 'libretro-mame'
+         'retroarch-assets-xmb' 'retroarch-assets-ozone' 'retroarch-assets-glui')
+source=()
+
+package() {
+  install -d "$pkgdir/usr/share/keynux"
+  cat > "$pkgdir/usr/share/keynux/retroarch-cores" <<'EOF'
+nestopia_libretro.so
+snes9x_libretro.so
+gambatte_libretro.so
+mgba_libretro.so
+genesis_plus_gx_libretro.so
+pcsx_rearmed_libretro.so
+mupen64plus_next_libretro.so
+mednafen_pce_libretro.so
+mame_libretro.so
+EOF
+}

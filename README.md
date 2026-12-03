@@ -11,10 +11,10 @@
 | keynux-wm 合成器 | 已实现，可编译运行 | wlroots 0.20.2，标签布局、XWayland、缩放、LVGL 统一桌面、IPC |
 | keynux-input 交互层 | 已实现，可编译运行 | evdev 手柄、虚拟指针、和弦热键、屏幕键盘管理 |
 | 会话与启动器 | 已实现 | 环境注入、9 个首批应用画像、统一 `keynux-launch` 包装与 systemd 单元 |
-| 游戏库与 RetroArch | 已实现 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回 |
+| 游戏库与 RetroArch | 游戏库已实现，RetroArch 可选增强 | ROM 扫描、扩展名到核心映射、启动器游戏页与退出返回；RetroArch 与九个 libretro 核心由应用管理安装 |
 | 图形化设置中心 | 已实现 | 布局、缩放、指针加速曲线、交换 X/Y 键与长按阈值；即时生效并保存到用户配置 |
 | 产品化入口 | 已实现 | `keynux` 统一状态、诊断与组件子命令，启动器提供“系统”桌面项；`keynux doctor` 检查平台、启动、更新与运行条件 |
-| 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、17 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
+| 包管理与应用管理 | 已实现，QEMU 验证界面 | root 软件包服务、`keynux-pkg` 命令行、18 项应用清单与图形应用管理；系统核心更新仍由 `keynux-update` 的离线签名包负责 |
 | 电源管理 | 已实现 | 电池与充电状态、顶栏电量、电源键菜单、合盖休眠、低电量提示与自动关机；QEMU 以伪造 sysfs 与预览模式验证 |
 | 内存交换 | 已实现，QEMU 验证 | 默认 zram（50% 内存、zstd、优先级 100）与 512 MiB 交换文件（优先级 10），服务在图形会话前启动 |
 | 网络服务管理 | 已实现，QEMU 验证界面 | 设置中心与 `keynux-service` 共享登记表，管理 SSH、Samba、VNC、DLNA、Tailscale、EasyTier 与蓝牙的运行状态与开机自启；SSH 默认关闭 |
@@ -36,7 +36,7 @@
 4. **尺寸适配**：客户端按 640x480 布局；对未声明尺寸约束的旧程序，合成器将表面渲染到离屏缓冲，再等比缩放（`fit`）或拉伸至全屏（`stretch`）。
 5. **旧程序兼容**：启动时加载 XWayland，启动器把外部应用交给 `keynux-launch`，按 `.desktop` 命令、终端命令或 `X-Keynux-Profile` 加载画像并注入缩放与后端环境。
 6. **设置持久化**：设置中心直接修改运行时配置并立即应用，写入 `$XDG_CONFIG_HOME/keynux/keynux.conf` 或 `~/.config/keynux/keynux.conf`；启动时先读系统配置，再用用户配置覆盖。
-7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。
+7. **本地游戏库**：扫描 `/roms` 与 `~/roms`，按扩展名匹配 libretro 核心；选中游戏后经 `keynux-launch` 启动 RetroArch，退出后回到游戏库。RetroArch 与核心由应用管理按需安装，核心缺失时保留条目并提示。
 8. **平台与机型描述**：`data/platforms/*.conf` 保存架构、SoC、设备树厂商目录、根文件系统、内核包、启动分区几何、卷标、console 与 U-Boot 偏移；`data/devices/*.conf` 通过 `platform` 引用平台，只保存 DTB、U-Boot 回退别名、面板、是否带摇杆、默认分辨率与指针参数。构建时按平台装配 DTB，U-Boot 按 `FDTDIR /dtbs` 选择设备树，之后按设备树标识应用 profile，再叠加系统与用户配置。
 9. **离线更新**：`keynux-update` 校验 manifest 签名与每个包的 SHA-256，按 `devices` 过滤机型；安装前由 `keynux-boot begin` 备份 `/boot` 与当前模块，安装后规范化 DTB、校验 `extlinux.conf` 并提交。旧包缓存、`/etc/keynux` 与启动分区备份支持回退，未完成事务由开机服务恢复。
 10. **包管理与应用管理**：`keynux-pkgd` 以 root 运行，向用户组开放的 Unix 套接字提供安装、卸载、更新、搜索与刷新；`keynux-pkg` 是命令行客户端，应用管理页读取同一清单并提交任务。服务只接受合法包名与清单内应用，保护 Keynux 与平台核心包；系统核心更新继续由 `keynux-update` 的离线签名包完成。
@@ -50,6 +50,7 @@
 18. **异地组网**：Tailscale 与 EasyTier 不进入基础镜像，用户在“应用管理”的“增强”分类按需安装；安装后作为两个网络服务登记项，由设置中心分别启停与设置开机自启。`keynux-tailnet` 封装 Tailscale 登录、地址查询与断开，`keynux-easytier` 封装 EasyTier 网络名称与密码写入、地址查询与断开，启动器提供两个终端入口。两端加入同一虚拟网络后，Moonlight 用 PC 在该网络中的地址手动添加主机，不依赖公网 IP 或路由器端口映射。
 19. **蓝牙**：`bluez-keynux` 不进入基础镜像，用户在“应用管理”的“增强”分类安装；包内只有前端、控制器配置、UHID 模块与服务启用链接，依赖由 pacman 解析。设置中心“网络与蓝牙”页显示未安装状态与包名，安装后可启停服务与设置开机自启；`keynux-bt` 负责扫描、配对、连接、断开与状态查询，顶栏只在组件与控制器都存在时显示 BT。
 20. **文件共享、远程桌面与媒体共享**：Samba、VNC、DLNA 不进入基础镜像，分别由 `samba-keynux`、`wayvnc-keynux`、`minidlna-keynux` 提供 Keynux 配置与 systemd 单元。Samba 共享当前用户目录并要求 Samba 密码；WayVNC 只监听 `127.0.0.1:5900`，通过 SSH 隧道访问；MiniDLNA 只索引 `/roms`。三项在设置中心“网络与蓝牙”页显示状态，可启停与设置开机自启。
+21. **模拟器核心**：RetroArch 与九个 libretro 核心不进入基础镜像，应用管理的“RetroArch 与核心”安装 `retroarch-keynux` 元包；元包依赖前端、核心信息、九个核心与三套界面资产。游戏库按扩展名映射核心，街机 `zip` 使用 MAME 核心。
 
 ## 目录结构
 

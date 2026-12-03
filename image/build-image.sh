@@ -219,7 +219,11 @@ remove_optional_features() {
   local present=()
   for package in moonlight-qt tailscale easytier easytier-core easytier-cli \
       portmaster oldbits-hub bluez-keynux bluez bluez-utils \
-      samba samba-keynux wayvnc wayvnc-keynux minidlna minidlna-keynux; do
+      samba samba-keynux wayvnc wayvnc-keynux minidlna minidlna-keynux \
+      retroarch retroarch-keynux libretro-core-info libretro-nestopia libretro-snes9x \
+      libretro-gambatte libretro-mgba libretro-genesis-plus-gx libretro-pcsx-rearmed \
+      libretro-mupen64plus-next libretro-beetle-pce libretro-mame \
+      retroarch-assets-xmb retroarch-assets-ozone retroarch-assets-glui; do
     if arch-chroot "$ROOT" pacman -Q "$package" >/dev/null 2>&1; then
       present+=("$package")
     fi
@@ -269,6 +273,12 @@ remove_optional_features() {
   rm -f "$ROOT/etc/systemd/system/multi-user.target.wants/smb.service" \
     "$ROOT/etc/systemd/system/multi-user.target.wants/wayvnc.service" \
     "$ROOT/etc/systemd/system/multi-user.target.wants/minidlna.service"
+  # RetroArch 与模拟器核心按需安装；复用旧 rootfs 时清理前端、核心、资产与用户配置。
+  rm -rf "$ROOT/usr/lib/libretro" "$ROOT/usr/share/retroarch"
+  rm -f "$ROOT/etc/retroarch.cfg" \
+    "$ROOT/usr/share/applications/com.libretro.RetroArch.desktop" \
+    "$ROOT/usr/share/keynux/retroarch-cores"
+  rm -rf "$ROOT/home/keynux/.config/retroarch"
 }
 
 create_user() {
@@ -304,7 +314,7 @@ for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keyn
   pacman -U --noconfirm "$package_file"
 done
 # 可选功能只进入本地仓库，不安装进基础镜像；应用管理安装时再由 pacman 取包。
-for pkg in portmaster oldbits-hub bluez-keynux samba-keynux wayvnc-keynux minidlna-keynux; do
+for pkg in portmaster oldbits-hub bluez-keynux samba-keynux wayvnc-keynux minidlna-keynux retroarch-keynux; do
   rm -f "$pkg"/"$pkg"-*.pkg.tar.*
   # 可选功能的依赖不在基础镜像内；只打包，由应用管理安装时解析依赖。
   su keynux -c "cd $pkg && KEYNUX_SRC=/home/keynux/keynux makepkg -fd --noconfirm"

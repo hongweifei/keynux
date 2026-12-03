@@ -41,7 +41,7 @@ static const struct core_rule core_rules[] = {
 	{"z64", "N64", "mupen64plus_next_libretro.so"},
 	{"v64", "N64", "mupen64plus_next_libretro.so"},
 	{"pce", "PCE", "mednafen_pce_libretro.so"},
-	{"zip", "ARC", "fbalpha2012_libretro.so"},
+	{"zip", "ARC", "mame_libretro.so"},
 };
 
 static struct kx_game_list game_list;

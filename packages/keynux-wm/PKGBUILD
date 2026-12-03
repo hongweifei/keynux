@@ -1,7 +1,7 @@
 # 合成器本体。源码取自仓库 src/ 与 include/，通过 KEYNUX_SRC 指定仓库根路径。
 pkgname=keynux-wm
 pkgver=0.4.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Keynux 标签式 Wayland 合成器（面向按键设备）"
 arch=('aarch64' 'x86_64')
 url="https://keynux.invalid"

@@ -2,6 +2,8 @@
 
 游戏库将 ROM 目录、核心选择与 RetroArch 启动整合为桌面内的完整链路。扫描与核心映射位于 `src/game/library.c`；界面复用启动器的 3×3 卡片与分页，文件系统逻辑保留在游戏库模块。
 
+RetroArch 与核心不进入基础镜像。用户在应用管理安装“RetroArch 与核心”，对应包 `retroarch-keynux` 依赖 `retroarch`、`libretro-core-info`、九个核心与三套界面资产；安装完成后游戏库直接读取 `/usr/lib/libretro`。
+
 ## 链路
 
 ```mermaid
@@ -45,7 +47,7 @@ core_dir = /usr/lib/libretro
 | `cue` / `chd` / `pbp` / `m3u` | PS1 | `pcsx_rearmed_libretro.so` |
 | `n64` / `z64` / `v64` | N64 | `mupen64plus_next_libretro.so` |
 | `pce` | PCE | `mednafen_pce_libretro.so` |
-| `zip` | 街机 | `fbalpha2012_libretro.so` |
+| `zip` | 街机 | `mame_libretro.so` |
 
 扫描时用 `access(R_OK)` 判断核心是否可读。核心缺失的条目仍然显示，副标题标为“核心未安装”；按 A 只显示提示，RetroArch 保持关闭。
 
@@ -109,4 +111,4 @@ QEMU 验收使用桩 `retroarch` 记录参数，覆盖 640/720 游戏库、应�
 - 当前列表仅使用文件名、系统与核心状态。
 - 收藏、最近游玩、存档管理与每游戏核心覆盖列入后续范围。
 - `zip` 统一使用 FBA 核心，街机平台按扩展名识别。
-- 核心包与 RetroArch 依赖由镜像或用户提供，`keynux-meta` 暂未包含这些依赖。
+- 核心包与 RetroArch 由 `retroarch-keynux` 元包提供，`keynux-meta` 不包含这些依赖；未安装时游戏库保留条目并提示核心缺失。
