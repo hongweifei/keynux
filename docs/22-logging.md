@@ -10,7 +10,7 @@ Keynux 同时保留三类记录：会话脚本的启动快照、合成器自身�
 | 合成器日志 | `~/.local/state/keynux/keynux-wm.log` | `keynux-wm` |
 | 系统日志 | `/var/log/journal` | systemd-journald |
 
-`XDG_STATE_HOME` 存在时，前两项位于 `$XDG_STATE_HOME/keynux`；目录不可创建时回退到 `/tmp/keynux-wm.log`。`KEYNUX_LOG` 可以单独覆盖合成器日志路径。
+`XDG_STATE_HOME` 存在时，前两项位于 `$XDG_STATE_HOME/keynux`；状态目录不可创建时回退到 `~/.keynux`。`KEYNUX_LOG` 可以单独覆盖合成器日志路径。
 
 ## 合成器日志
 
@@ -47,6 +47,12 @@ wlroots 自身的日志与合成器日志共用同一条输出通道，默认级
 
 `session.log` 超过 1 MiB 时轮转为 `.1`。会话脚本通过 `tee -a` 写入每个段落，避免 shell 对普通文件的块缓冲在 `exec keynux-wm` 时丢失内容。脚本同时执行 `ulimit -c unlimited`，崩溃时由 systemd-coredump 或内核 core 模式保留转储。
 
+## 会话目录的回退
+
+`keynux-session` 的运行时目录默认取 `/run/user/$(id -u)`，由 logind 通过 `pam_systemd` 建立。`keynux.service` 已声明 `After=systemd-logind.service`，正常启动时该目录已经存在。若目录仍未建立或不可写，脚本回退到 `~/.run`，再设置 `XDG_RUNTIME_DIR`，避免会话在合成器启动之前退出。
+
+状态目录默认取 `$XDG_STATE_HOME/keynux` 或 `~/.local/state/keynux`；两级都不可创建时回退到 `~/.keynux`。两条日志路径始终位于同一状态目录，便于一次取出 `session.log` 与 `keynux-wm.log`。
+
 ## journal 持久化
 
 `90-keynux.conf` 设置 `Storage=persistent`、`SystemMaxUse=64M`、`SystemMaxFileSize=8M`、`RuntimeMaxUse=16M`、`SyncIntervalSec=1s`。`keynux-tmpfiles.conf` 创建 `/var/log/journal` 并设置 `root:systemd-journal` 属主。这样即使根分区以只读方式挂载过，journal 目录也会在下次启动时恢复。
@@ -63,8 +69,8 @@ journalctl -k -b -1 --no-pager | tail -200
 
 1. 保持设备通电，等待 10 秒，让看门狗完成一次重启判定。
 2. 重新挂载启动分区，确认 `extlinux.conf` 中没有 `quiet`，`loglevel=7`。
-3. 读取 `keynux-wm.log` 的最后 50 行，确认最后一条是“提交帧失败”“渲染停滞”还是“致命信号”。
-4. 读取 `session.log`，确认 DRM 连接器在会话启动时是否为 `connected`。
+3. 读取 `keynux-wm.log` 的最后 50 行，确认最后一条是“提交帧失败”“渲染停滞”还是“致命信号”。状态目录不可写时，日志位于 `~/.keynux`。
+4. 读取 `session.log`，确认 DRM 连接器在会话启动时是否为 `connected`，并确认脚本记录的运行时目录。
 5. 执行 `journalctl -b -1 -u keynux`，对照 systemd 记录的重启次数与退出码。
 6. 若日志停在输入法接入之后，先禁用 `ime_command` 对照启动，并检查 `keynux-wm.log` 中的“识别输入法窗口”记录。
 7. 若日志停在启动阶段，使用 `journalctl -k -b -1` 检查 panel、DSI、PWM 背光与 `sun4i-drm` 的 probe 顺序。

@@ -2,10 +2,17 @@
 # keynux-session：以合成器为唯一会话进程，负责注入全局环境。
 set -eu
 
-: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+# 运行时目录通常由 logind 通过 pam_systemd 建立；服务先于 logind 完成时
+# 普通用户无法在 /run/user 下创建目录，退回主目录，避免会话在合成器之前退出。
+if ! mkdir -p "$runtime_dir" 2>/dev/null ||
+		! chmod 700 "$runtime_dir" 2>/dev/null; then
+	runtime_dir="$HOME/.run"
+	mkdir -p "$runtime_dir"
+	chmod 700 "$runtime_dir"
+fi
+XDG_RUNTIME_DIR="$runtime_dir"
 export XDG_RUNTIME_DIR
-mkdir -p "$XDG_RUNTIME_DIR"
-chmod 700 "$XDG_RUNTIME_DIR"
 
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=keynux
@@ -52,8 +59,12 @@ export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
 CONFIG="${KEYNUX_CONFIG:-/etc/keynux/keynux.conf}"
 
 # 运行日志：写入用户状态目录，避免依赖 journald 的易失缓冲区。
+# 状态目录不可写时退回主目录，日志仍然可以在下一次启动后取出。
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/keynux"
-mkdir -p "$STATE_DIR"
+if ! mkdir -p "$STATE_DIR" 2>/dev/null; then
+	STATE_DIR="$HOME/.keynux"
+	mkdir -p "$STATE_DIR"
+fi
 export KEYNUX_LOG="${KEYNUX_LOG:-$STATE_DIR/keynux-wm.log}"
 SESSION_LOG="$STATE_DIR/session.log"
 ulimit -c unlimited 2>/dev/null || true
