@@ -37,6 +37,8 @@ struct kx_view {
 	bool active;
 	bool linked;                  /* 是否挂在 server->views 上 */
 	bool output_linked;           /* 是否挂在 output->views 上 */
+	bool ime_window;              /* 输入法自身窗口，不进入布局与焦点 */
+	bool ime_hidden;              /* 输入法窗口铺满输出时保持隐藏，避免黑层 */
 	bool wants_pointer;           /* 客户端设置过光标，说明期望鼠标交互 */
 	bool title_dirty;
 	bool configured;              /* 是否已下发过首次尺寸 */
@@ -60,6 +62,7 @@ struct kx_view {
 
 	bool xdg_listeners;
 	bool xwl_listeners;
+	bool surface_listeners;
 	bool torn_down;
 };
 
@@ -67,6 +70,12 @@ struct kx_view *kx_view_create_xdg(struct kx_server *server,
 	struct wlr_xdg_toplevel *toplevel);
 struct kx_view *kx_view_create_xwayland(struct kx_server *server,
 	struct wlr_xwayland_surface *xsurface);
+
+/* 重新判定窗口角色；输入法窗口会被移出布局并放入输入法层。 */
+void kx_view_refresh_role(struct kx_view *view);
+/* 输入法 override-redirect 表面直接进入输入法层，不建立窗口对象。 */
+void kx_view_create_ime_overlay(struct kx_server *server,
+	struct wlr_surface *surface, int x, int y, int width, int height);
 
 void kx_view_activate(struct kx_view *view, bool active);
 void kx_view_close(struct kx_view *view);

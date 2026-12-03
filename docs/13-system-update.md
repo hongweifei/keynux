@@ -9,7 +9,7 @@ Keynux 的更新路径是“离线签名包 + 启动分区事务 + pacman 单事
 | 项目 | 当前实现 |
 | --- | --- |
 | 根文件系统 | 单个 ext4 可写根；A/B 分区与只读根列入后续镜像布局 |
-| 启动分区 | p1 FAT32，运行时挂载到 `/boot`；`LABEL=KEYNUX_BOOT` |
+| 启动分区 | p1 FAT32，运行时挂载到 `/boot`；`PARTUUID=<p1>` |
 | 更新单位 | 一组 `*.pkg.tar.zst`，由 pacman 一次安装 |
 | 启动事务 | `keynux-boot begin` 备份 `/boot` 与当前模块；`commit` 规范化并校验；`abort` 恢复 |
 | 完整性 | `manifest` 的 OpenSSL SHA-256 签名，包文件逐个 SHA-256 校验 |
@@ -147,7 +147,7 @@ stateDiagram-v2
 
 镜像构建负责分区、引导链、内核与首次安装。`keynux-update` 处理已经运行的系统：
 
-- p1 在 `/etc/fstab` 中通过 `LABEL=KEYNUX_BOOT` 挂载到 `/boot`，更新器可以直接备份与恢复启动分区。
+- p1 在 `/etc/fstab` 中通过自身 PARTUUID 挂载到 `/boot`，更新器可以直接备份与恢复启动分区。
 - 8MiB 引导前缀与 U-Boot 保持原状；U-Boot 更新仍由镜像或独立引导链流程完成。
 - 内核包安装到 p1 的 `/boot/Image` 与 `/boot/dtbs/<平台厂商目录>/`；模块安装到 p2 的 `/usr/lib/modules/<release>/`。
 - 镜像构建使用同一套机型描述校验启动分区；运行时 `keynux-boot` 使用安装到 `/usr/lib/keynux/device-profile.sh` 的字段解析库。

@@ -10,7 +10,7 @@
 
 pkgname=linux-keynux
 pkgver=7.2
-pkgrel=1
+pkgrel=2
 pkgdesc="Keynux H700 内核（Linux 7.2 + DE33/TCON/panel-mipi 补丁）"
 arch=('aarch64')
 url="https://keynux.invalid"
@@ -42,7 +42,7 @@ sha256sums=('f9fef3d14c0df53819026f4be74459835c2a0b0dcbf5b5bbd9ea19f0829402b3'
             '2208e217f3a656adbb59ced6f9539aa318bacd59148948d134c81e7d0be87b07'
             '3c368ef17a3632532da37c8a126fb82cdd6b21b83333abf2094914cce37a83db'
             '4ae3ed690275570d8f3f67342140d60672f961d626b57dd092d2bbdc8a5273ec'
-            '0ead7c3b9ba5d316b33af6a1d05f67a16c3d636040df34275fdb6ddc4945cfa6'
+            'b13c94db696ebc4f006a6291223855e00a1a372877749593a4c660454604828e'
             'c90f475998b0ec0312f65ffbf8c818904686b997c1895247dfe5bcaf9eccac66'
             'd12bc0295b2fe954fe9d91646f68a6eb0483c36500543458610b6336717e98ef'
             'dc84f162958887df68840da548b2585039e991065e5cb60ff0dff42539138de6'

@@ -7,6 +7,7 @@
 
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <wayland-server-core.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
@@ -53,19 +54,52 @@ static void handle_layer_commit(struct wl_listener *listener, void *data) {
 	}
 }
 
+static bool is_osk_layer(struct wlr_layer_surface_v1 *surface) {
+	const char *name = surface->namespace;
+	if (name == NULL || *name == '\0') {
+		return false;
+	}
+	return strncmp(name, "wvkbd", 5) == 0 ||
+		strncmp(name, "osk", 3) == 0 ||
+		strstr(name, "keyboard") != NULL;
+}
+
+static bool is_ime_layer(struct wlr_layer_surface_v1 *surface) {
+	const char *name = surface->namespace;
+	if (name == NULL || *name == '\0') {
+		return false;
+	}
+	return strstr(name, "fcitx") != NULL ||
+		strstr(name, "ibus") != NULL ||
+		strstr(name, "input-method") != NULL ||
+		strstr(name, "inputmethod") != NULL ||
+		strstr(name, "kimpanel") != NULL;
+}
+
 static void handle_layer_map(struct wl_listener *listener, void *data) {
 	struct kx_layer *layer = wl_container_of(listener, layer, map);
 	struct kx_server *server = layer->server;
 	struct wlr_layer_surface_v1 *surface = layer->layer_surface;
+	int height = surface->surface->current.height;
+	int output_height = surface->output != NULL
+		? surface->output->height : server->config.default_height;
 
-	if (surface->surface->current.height > 100 &&
+	if (is_ime_layer(surface) && output_height > 0 &&
+			height * 4 >= output_height * 3) {
+		/* 输入法 layer 表面铺满输出时同样会形成黑层，隐藏显示但
+		 * 保留客户端连接，候选窗由请求的弹层或小窗承载。 */
+		wlr_scene_node_set_enabled(&layer->scene->tree->node, false);
+		wlr_log(WLR_INFO, "输入法 layer 表面铺满输出，保持隐藏");
+		return;
+	}
+
+	if (is_osk_layer(surface) && height > 100 &&
 			(surface->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP ||
 			 surface->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY)) {
-		server->osk_height = surface->surface->current.height;
+		server->osk_height = height;
 		server->osk_layer = surface;
 		kx_ui_update_all(server);
 	}
-
 }
 
 static void handle_layer_unmap(struct wl_listener *listener, void *data) {

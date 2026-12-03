@@ -11,7 +11,7 @@ src/
   core/               进程生命周期、焦点、输出、配置、机型、电源、截图
   input/              Wayland seat、手柄 evdev 后端、按键语义与输入法桥接
   game/               ROM 扫描、扩展名到 libretro 核心的映射、启动命令
-  shell/              XDG/XWayland、layer-shell、窗口、布局、缩放、游戏模式
+  shell/              XDG/XWayland、XDG 弹层、窗口角色、layer-shell、窗口、布局、缩放、游戏模式
   ui/                 LVGL 界面、公共界面设施、主题、桌面项扫描、游戏库、设置中心、应用管理、网络与蓝牙服务、客户端适配与电源菜单
   pkg/                root 软件包服务、协议、清单工具与 keynux-pkg 客户端
   ipc/                控制套接字、请求解析、状态序列化、命令分发与 keynuxctl
@@ -55,6 +55,9 @@ flowchart TD
     SEAT --> IME[input/text_input<br/>输入法与候选窗]
     PAD --> INPUT[input/input<br/>和弦与指针]
     XDG --> VIEW[shell/view<br/>窗口对象]
+    XDG --> POPUP[shell/popup<br/>XDG 弹层场景树]
+    XDG --> ROLE[shell/role<br/>输入法窗口判定]
+    VIEW --> ROLE
     LAYER --> UI
     VIEW --> LAYOUT[shell/layout<br/>标签布局]
     VIEW --> SCALE[shell/scale<br/>离屏缩放]

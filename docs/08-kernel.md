@@ -9,7 +9,7 @@
 | Linux 源码 | 7.2，`linux-7.2.tar.xz` | 主线内核 |
 | `0002-rg35xx-enable-HDMI-LCD.patch` | ROCKNIX H700 补丁 | DE33 bus、clock、planes、mixer，TCON，H616 显示节点，RG35XX LCD、HDMI 与 GPIO 背光 |
 | `0003-Update-sun8i_tcon_top.c.patch` | 同上 | TCON top 时钟与端口修正 |
-| `0110-v2_20250226_..._generic_mipi_panel_driver.patch` | 同上 | `panel-mipi` 通用面板驱动，从固件文件读取时序与初始化序列 |
+| `0110-v2_20250226_..._generic_mipi_panel_driver.patch` | 同上 | `panel-mipi` 通用面板驱动，从固件文件读取时序与初始化序列；`get_modes` 只上报模式，不重复创建方向属性 |
 | `0111-rg35xx-2024-use-panel-mipi-dpi-spi-driver.patch` | 同上 | 把 RG35XX 的面板节点切到 `panel-mipi-dpi-spi` |
 | `0155-sun4i-set-rgb-connector-as-DSI.patch` | 同上 | 把 sun4i RGB 连接器声明为 DSI，匹配面板链路 |
 | `config.aarch64` | ROCKNIX H700 配置，清空 initramfs 占位符 | 含 `SUN50I_DE2_BUS`、`DRM_SUN4I`、`DRM_PANFROST`、`DRM_PANEL_MIPI`、`PWM_SUN4I`、`BACKLIGHT_PWM` |

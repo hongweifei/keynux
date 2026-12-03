@@ -10,11 +10,11 @@ Keynux 同时保留三类记录：会话脚本的启动快照、合成器自身�
 | 合成器日志 | `~/.local/state/keynux/keynux-wm.log` | `keynux-wm` |
 | 系统日志 | `/var/log/journal` | systemd-journald |
 
-`XDG_STATE_HOME` 存在时，前两项位于 `$XDG_STATE_HOME/keynux`；目录不可创建时回退到 `/tmp/keynux-$UID`。`KEYNUX_LOG` 可以单独覆盖合成器日志路径。
+`XDG_STATE_HOME` 存在时，前两项位于 `$XDG_STATE_HOME/keynux`；目录不可创建时回退到 `/tmp/keynux-wm.log`。`KEYNUX_LOG` 可以单独覆盖合成器日志路径。
 
 ## 合成器日志
 
-`src/core/log.c` 提供 `kx_log_init`、`kx_log_shutdown` 与 `kx_log_printf`。日志行包含本地时间、毫秒、级别、进程号与正文，例如：
+`src/core/log.c` 提供 `kx_log_init`、`kx_log_shutdown` 与 `kx_log_message`。日志行包含本地时间、毫秒、级别与正文，例如：
 
 ```text
 2026-12-03 15:20:31.482 [INFO] Keynux 合成器启动，版本 0.4.0，PID 412
@@ -22,7 +22,7 @@ Keynux 同时保留三类记录：会话脚本的启动快照、合成器自身�
 2026-12-03 15:20:33.117 [ERROR] 提交帧失败：...（每秒最多记录一次）
 ```
 
-日志同时写入 stderr 与文件，因此 `journalctl -u keynux` 和独立文件都能看到内容。启动时若文件超过 4 MiB，先改名为 `.1` 再新建。`ERROR` 级日志在写入后执行 `fdatasync`，掉电时保留最后一条错误。
+日志同时写入 stderr 与文件，因此 `journalctl -u keynux` 和独立文件都能看到内容。启动时若文件超过 4 MiB，先改名为 `.1` 再新建。文件描述符在打开后复制到 64 以上，避免 libseat 初始化 seatd 时关闭低编号描述符；写入返回 `EBADF` 时自动按原路径重开并重写当前行。重开时先关闭旧描述符，再打开新文件，避免 `F_DUPFD_CLOEXEC` 复用刚释放的高位编号后把新描述符误关。`ERROR` 级日志在写入后执行 `fdatasync`，掉电时保留最后一条错误。
 
 wlroots 自身的日志与合成器日志共用同一条输出通道，默认级别为 `INFO`。需要在现场记录调试信息时，由会话脚本向 `keynux-wm` 传入 `-d`，或在命令行手动运行 `keynux-wm -d`。启动参数中的 `loglevel=7` 只影响内核打印，不改变合成器日志级别。
 
@@ -45,7 +45,7 @@ wlroots 自身的日志与合成器日志共用同一条输出通道，默认级
 
 合成器的退出码由 systemd 记录在 journal 中，`systemctl status keynux` 可直接查看。
 
-`session.log` 超过 1 MiB 时轮转为 `.1`。脚本同时执行 `ulimit -c unlimited`，崩溃时由 systemd-coredump 或内核 core 模式保留转储。
+`session.log` 超过 1 MiB 时轮转为 `.1`。会话脚本通过 `tee -a` 写入每个段落，避免 shell 对普通文件的块缓冲在 `exec keynux-wm` 时丢失内容。脚本同时执行 `ulimit -c unlimited`，崩溃时由 systemd-coredump 或内核 core 模式保留转储。
 
 ## journal 持久化
 
@@ -66,6 +66,7 @@ journalctl -k -b -1 --no-pager | tail -200
 3. 读取 `keynux-wm.log` 的最后 50 行，确认最后一条是“提交帧失败”“渲染停滞”还是“致命信号”。
 4. 读取 `session.log`，确认 DRM 连接器在会话启动时是否为 `connected`。
 5. 执行 `journalctl -b -1 -u keynux`，对照 systemd 记录的重启次数与退出码。
-6. 若日志停在启动阶段，使用 `journalctl -k -b -1` 检查 panel、DSI、PWM 背光与 `sun4i-drm` 的 probe 顺序。
+6. 若日志停在输入法接入之后，先禁用 `ime_command` 对照启动，并检查 `keynux-wm.log` 中的“识别输入法窗口”记录。
+7. 若日志停在启动阶段，使用 `journalctl -k -b -1` 检查 panel、DSI、PWM 背光与 `sun4i-drm` 的 probe 顺序。
 
 日志只记录合成器与内核可见的状态。背光被外部工具写成 0、面板供电被 GPIO 拉低、或 U-Boot 选择了错误的内存时序，都不会留下合成器日志，需要结合串口或可调电源确认。

@@ -11,7 +11,7 @@
 #include <wlr/util/log.h>
 
 #define KX_DEFAULT_TERMINAL "foot"
-#define KX_DEFAULT_OSK "wvkbd-mobintl -L 150 --hidden"
+#define KX_DEFAULT_OSK "wvkbd-mobintl -L 150"
 #define KX_DEFAULT_GAME_DIRS "/roms:/home/keynux/roms"
 #define KX_DEFAULT_CORE_DIR "/usr/lib/libretro"
 

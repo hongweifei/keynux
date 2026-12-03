@@ -11,6 +11,7 @@
 #include "keynux/library.h"
 #include "keynux/log.h"
 #include "keynux/output.h"
+#include "keynux/popup.h"
 #include "keynux/power.h"
 #include "keynux/seat.h"
 #include "keynux/text_input.h"
@@ -161,6 +162,7 @@ struct kx_server *kx_server_create(const char *config_path, bool headless,
 	kx_layout_init(server);
 	kx_seat_init(server);
 	kx_xdg_init(server);
+	kx_popup_init(server);
 	kx_layer_init(server);
 	server->ui_timer = wl_event_loop_add_timer(
 		wl_display_get_event_loop(server->display), handle_ui_timer, server);

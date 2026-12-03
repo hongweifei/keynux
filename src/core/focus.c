@@ -21,7 +21,7 @@ struct kx_view *kx_server_view_at(struct kx_server *server, double lx, double ly
 	struct kx_view *view;
 	wl_list_for_each(view, &server->views, link) {
 		bool tiled = view->output != NULL && view->output->width >= 1000;
-		if (!view->mapped || view->surface == NULL ||
+		if (view->ime_window || !view->mapped || view->surface == NULL ||
 				(!view->active && !tiled)) {
 			continue;
 		}

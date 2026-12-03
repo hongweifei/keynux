@@ -14,11 +14,23 @@ flowchart TB
     UI --> OVERLAY --> IME --> LAYER --> VIEWS
 ```
 
-- `view_tree`：每个标签对应一个 scene 节点，未激活节点保持禁用状态。
+- `view_tree`：每个标签对应一个 scene 节点，未激活节点保持禁用状态；XDG 弹层作为对应父窗口的子节点，跟随父窗口移动。
 - `layer_tree`：屏幕键盘与通知驻留于此，`exclusive_zone` 为 0，覆盖在应用之上，应用布局保持原状。
-- `ime_tree`：fcitx5 的 `zwp_input_popup_surface_v2` 候选窗加入这里，位于窗口与 layer-shell 之上、桌面 UI 之下，避免遮挡顶栏与启动器。
+- `ime_tree`：`zwp_input_popup_surface_v2` 候选窗与输入法自身窗口加入这里，位于窗口与 layer-shell 之上、桌面 UI 之下，避免遮挡顶栏与启动器。
 - `overlay_tree`：XWayland 的菜单、工具提示等 override-redirect 表面加入这里；`kx_ui->tree` 也放在这里，内部再分顶栏与覆盖层两个 `wlr_scene_buffer`。
 - 顶栏与覆盖层是两个独立 surface：顶栏高 28px，宽度等于输出宽度；覆盖层高 `输出高度 - 28`。每个输出各自拥有一套，坐标相互独立。
+
+## 输入法窗口
+
+输入法框架可能在 Wayland 下创建普通 `xdg_toplevel`，也可能通过 XWayland 创建 X11 窗口。`kx_role_is_input_method()` 按 app_id/class 与标题识别 fcitx5、IBus、Kimpanel、Sogou、Rime 等输入法，命中的窗口执行以下处理：
+
+- 不加入 `server->views`、不进入标签布局、不获取键盘焦点，避免截获应用输入。
+- 场景节点重挂到 `ime_tree`，关闭合成器绘制的边框。
+- 窗口尺寸达到输出的 75% 时保持隐藏，只保留输入法文本提交能力；小尺寸候选窗定位到工作区底部居中。
+- XDG 弹层由 `popup.c` 挂到父窗口的场景树，并按输出边界约束；`xdg_popup` 不再被丢弃，也不会被误当成新标签。
+- layer-shell 输入法表面（namespace 含 `fcitx`、`ibus`、`input-method`、`kimpanel`）铺满输出时隐藏场景节点，避免形成第二层黑底；屏幕键盘仍按 namespace 单独识别。
+
+这样 fcitx5 classicui 即使在缺少弹层承载时回退到全屏窗口，也不会再形成覆盖桌面的黑层。
 
 ## 标签模型
 

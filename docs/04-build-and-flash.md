@@ -67,7 +67,7 @@ sudo KEYNUX_SRC=/path/to/keynux \
 | p1（8MiB 起，128MiB） | FAT32，卷标 `KEYNUX_BOOT` | `extlinux/`、`Image`、当前平台机型的 `dtbs/` 与厂商子目录 |
 | p2 | ext4，卷标 `KEYNUX_ROOT` | 完整根文件系统 |
 
-p1 在镜像中写入 `Image`、`dtbs/` 与 `extlinux/`，在运行时通过 `/etc/fstab` 的 `LABEL=KEYNUX_BOOT` 挂载到 `/boot`。这份挂载关系是系统更新的一部分：`keynux-update` 安装前由 `keynux-boot begin` 备份 `/boot`，安装后由 `keynux-boot commit` 规范化 DTB 布局并校验，失败时恢复旧启动文件。
+p1 在镜像中写入 `Image`、`dtbs/` 与 `extlinux/`，在运行时通过 `/etc/fstab` 的 `PARTUUID=<p1>` 挂载到 `/boot`。分区创建后由构建脚本读取 p1 的 PARTUUID 写入根文件系统，避免卷标尚未被 udev 建立时启动挂载超时。这份挂载关系是系统更新的一部分：`keynux-update` 安装前由 `keynux-boot begin` 备份 `/boot`，安装后由 `keynux-boot commit` 规范化 DTB 布局并校验，失败时恢复旧启动文件。
 
 `extlinux/extlinux.conf` 由脚本生成，`root=` 使用 `PARTUUID`，保证卡槽顺序变化时仍能找到根分区。`FDTDIR` 让 U-Boot 按当前板型选择设备树：
 

@@ -62,6 +62,12 @@ if [ -f "$SESSION_LOG" ] &&
 	mv -f "$SESSION_LOG" "$SESSION_LOG.1"
 fi
 
+# shell 对普通文件使用块缓冲，直接 printf 后 exec 会丢失未刷新的内容。
+# 通过 tee 写入，确保每次会话头部和状态变化都立即落盘。
+session_write() {
+	tee -a "$SESSION_LOG" >/dev/null
+}
+
 {
 	printf '\n===== %s 启动会话 =====\n' "$(date '+%Y-%m-%d %H:%M:%S')"
 	printf '内核：%s\n' "$(uname -a)"
@@ -70,8 +76,8 @@ fi
 		[ -r "$status" ] || continue
 		printf 'DRM %s：%s\n' "$status" "$(cat "$status")"
 	done
-	dmesg 2>/dev/null | tail -n 120
-} >> "$SESSION_LOG" 2>&1
+	dmesg 2>/dev/null | tail -n 120 || true
+} | session_write 2>&1 || true
 
 # systemd-backlight 可能把上次关机时的 0 亮度恢复到本次启动，表现为
 # 内核与合成器都正常、屏幕始终不亮。这里只在亮度为 0 时恢复到最大值，
@@ -82,8 +88,8 @@ for backlight in /sys/class/backlight/*; do
 	max=$(cat "$backlight/max_brightness" 2>/dev/null || echo 1)
 	if [ "$current" = 0 ]; then
 		printf '%s 背光 %s 亮度为 0，恢复到 %s\n' \
-			"$(date '+%Y-%m-%d %H:%M:%S')" "$(basename "$backlight")" "$max" \
-			>> "$SESSION_LOG"
+			"$(date '+%Y-%m-%d %H:%M:%S')" "$(basename "$backlight")" "$max" |
+			session_write 2>&1 || true
 		printf '%s' "$max" > "$backlight/brightness" 2>/dev/null || true
 	fi
 	if [ -w "$backlight/bl_power" ] &&
@@ -108,7 +114,8 @@ session_pid=$$
 			now="$now$(basename "$(dirname "$status")")=$(cat "$status" 2>/dev/null); "
 		done
 		if [ "$now" != "$last" ]; then
-			printf '%s 状态 %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$now" >> "$SESSION_LOG"
+			printf '%s 状态 %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$now" |
+				session_write 2>&1 || true
 			last=$now
 		fi
 		sleep 2
@@ -121,11 +128,20 @@ if [ -z "${WLR_RENDERER:-}" ]; then
 	export WLR_RENDERER=pixman
 fi
 
-# 启动用户级音频服务（若启用）
-if command -v pipewire >/dev/null 2>&1; then
-	pipewire >/dev/null 2>&1 &
-	pipewire-pulse >/dev/null 2>&1 &
-	wireplumber >/dev/null 2>&1 &
-fi
+# 音频服务由 systemd 用户单元统一管理。只有用户管理器不可用时才回退到
+# 直接启动，避免同一进程被会话脚本和 systemd 同时拉起。
+start_audio() {
+	if command -v systemctl >/dev/null 2>&1 &&
+			systemctl --user start pipewire.service pipewire-pulse.service \
+				wireplumber.service >/dev/null 2>&1; then
+		return
+	fi
+	for program in pipewire pipewire-pulse wireplumber; do
+		command -v "$program" >/dev/null 2>&1 || continue
+		pgrep -x "$program" >/dev/null 2>&1 && continue
+		"$program" >/dev/null 2>&1 &
+	done
+}
+start_audio
 
 exec keynux-wm -c "$CONFIG" "$@"

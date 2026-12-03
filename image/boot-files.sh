@@ -141,12 +141,12 @@ boot_write_fstab() {
 	if [ "$#" -ne 2 ] || [ ! -d "$1" ]; then
 		return 1
 	fi
-	local root=$1 label=$2
-	[ -n "$label" ] || return 1
+	local root=$1 uuid=$2
+	[ -n "$uuid" ] || return 1
 	install -d "$root/etc"
 	cat > "$root/etc/fstab" <<EOF
 # 启动分区由 U-Boot 读取，运行时挂载到 /boot 以支持内核、DTB 与 extlinux 的事务化更新。
-LABEL=$label /boot vfat defaults,noatime,umask=0022,nofail,x-systemd.device-timeout=5s 0 2
+PARTUUID=$uuid /boot vfat defaults,noatime,umask=0022,nofail,x-systemd.device-timeout=30s 0 2
 EOF
 }
 

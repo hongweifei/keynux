@@ -51,7 +51,11 @@ APP_PIDS=""
 cleanup() {
 	for pid in $APP_PIDS; do kill "$pid" 2>/dev/null || true; done
 	if [ -n "$WM_PID" ]; then kill "$WM_PID" 2>/dev/null || true; fi
-	rm -rf "$RUNTIME"
+	if [ "${KEYNUX_SMOKE_KEEP:-0}" = 1 ]; then
+		printf '保留测试目录：%s\n' "$RUNTIME"
+	else
+		rm -rf "$RUNTIME"
+	fi
 }
 trap cleanup EXIT INT TERM
 

@@ -16,6 +16,7 @@
 
 #define KX_LOG_LIMIT (4 * 1024 * 1024)
 #define KX_LOG_LINE 4096
+#define KX_LOG_FD_MIN 64
 
 static int log_fd = -1;
 static char log_path[512];
@@ -85,18 +86,55 @@ static void rotate_if_needed(const char *path) {
 	rename(path, old_path);
 }
 
-static void write_all(int fd, const char *text, size_t length) {
+static bool write_all(int fd, const char *text, size_t length) {
 	while (length > 0) {
 		ssize_t written = write(fd, text, length);
 		if (written < 0) {
 			if (errno == EINTR) {
 				continue;
 			}
-			return;
+			return false;
+		}
+		if (written == 0) {
+			return false;
 		}
 		text += written;
 		length -= (size_t)written;
 	}
+	return true;
+}
+
+/* libseat 初始化期间可能关闭低编号 fd。日志 fd 移到高位，避免与
+ * seatd 套接字、eventfd 等短生命周期描述符冲突。 */
+static int open_log_file(const char *path) {
+	int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+	if (fd < 0) {
+		return -1;
+	}
+	int high = fcntl(fd, F_DUPFD_CLOEXEC, KX_LOG_FD_MIN);
+	if (high >= 0) {
+		close(fd);
+		return high;
+	}
+	return fd;
+}
+
+static bool reopen_log_locked(void) {
+	if (log_path[0] == '\0') {
+		return false;
+	}
+	/* 先关闭旧 fd，再打开新文件。F_DUPFD_CLOEXEC 可能复用刚释放的
+	 * 高位编号，若先打开后关闭会把新 fd 一并关掉。 */
+	if (log_fd >= 0) {
+		close(log_fd);
+		log_fd = -1;
+	}
+	int fd = open_log_file(log_path);
+	if (fd < 0) {
+		return false;
+	}
+	log_fd = fd;
+	return true;
 }
 
 static void log_line(enum wlr_log_importance importance,
@@ -129,11 +167,17 @@ static void log_line(enum wlr_log_importance importance,
 	}
 
 	pthread_mutex_lock(&log_mutex);
+	bool file_ok = false;
 	if (log_fd >= 0) {
-		write_all(log_fd, line, (size_t)length);
-		if (importance <= WLR_ERROR) {
-			fdatasync(log_fd);
+		file_ok = write_all(log_fd, line, (size_t)length);
+		if (!file_ok && reopen_log_locked()) {
+			file_ok = write_all(log_fd, line, (size_t)length);
 		}
+	} else if (reopen_log_locked()) {
+		file_ok = write_all(log_fd, line, (size_t)length);
+	}
+	if (file_ok && importance <= WLR_ERROR) {
+		fdatasync(log_fd);
 	}
 	write_all(STDERR_FILENO, line, (size_t)length);
 	pthread_mutex_unlock(&log_mutex);
@@ -184,11 +228,10 @@ bool kx_log_init(const char *path) {
 	}
 	make_parent_dirs(log_path);
 	rotate_if_needed(log_path);
-	log_fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+	log_fd = open_log_file(log_path);
 	if (log_fd < 0) {
 		snprintf(log_path, sizeof(log_path), "/tmp/keynux-wm.log");
-		log_fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC,
-			0644);
+		log_fd = open_log_file(log_path);
 	}
 	if (log_fd < 0) {
 		log_path[0] = '\0';

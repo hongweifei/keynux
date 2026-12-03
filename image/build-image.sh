@@ -168,8 +168,12 @@ prepare_rootfs() {
   mkdir -p "$WORK"
   if [ ! -x "$ROOT/usr/bin/pacman" ]; then
     local rootfs_url=${KEYNUX_ROOTFS_URL:-$PLATFORM_ROOTFS_URL}
-    log "下载 $PLATFORM_NAME 根文件系统"
-    curl -L --fail -o "$WORK/rootfs.tar.gz" "$rootfs_url"
+    if [ ! -s "$WORK/rootfs.tar.gz" ]; then
+      log "下载 $PLATFORM_NAME 根文件系统"
+      curl -L --fail -o "$WORK/rootfs.tar.gz" "$rootfs_url"
+    else
+      log "复用已下载的根文件系统 $WORK/rootfs.tar.gz"
+    fi
     mkdir -p "$ROOT"
     tar -xzf "$WORK/rootfs.tar.gz" -C "$ROOT"
   fi
@@ -179,11 +183,22 @@ mount_chroot() {
   mount --bind /dev "$ROOT/dev"
   mount -t proc proc "$ROOT/proc"
   mount -t sysfs sys "$ROOT/sys"
-  mount --bind /etc/resolv.conf "$ROOT/etc/resolv.conf"
+  # 复用旧根文件系统时 resolv.conf 可能是指向未挂载 /run 的符号链接，
+  # bind mount 无法覆盖悬空链接，先替换成普通文件。
+  if [ -L "$ROOT/etc/resolv.conf" ] || [ ! -f "$ROOT/etc/resolv.conf" ]; then
+    rm -f "$ROOT/etc/resolv.conf"
+    touch "$ROOT/etc/resolv.conf"
+  fi
+  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$WORK/resolv.conf"
+  mount --bind "$WORK/resolv.conf" "$ROOT/etc/resolv.conf"
   trap 'umount -R "$ROOT/dev" "$ROOT/proc" "$ROOT/sys" 2>/dev/null || true; umount "$ROOT/etc/resolv.conf" 2>/dev/null || true' EXIT
 }
 
 install_base() {
+  if [ "${KEYNUX_SKIP_BASE_SYNC:-0}" = 1 ]; then
+    log "复用已有根文件系统，跳过基础包安装"
+    return 0
+  fi
   log "安装基础系统与运行依赖"
   local kernel_pkgs
   read -r -a kernel_pkgs <<< "$PLATFORM_KERNEL_PACKAGES"
@@ -196,13 +211,23 @@ install_base() {
       ! arch-chroot "$ROOT" pacman -Q linux-keynux >/dev/null 2>&1; then
     kernel_pkgs+=("$PLATFORM_KERNEL_FALLBACK")
   fi
+  # 新版 pacman 默认启用 Landlock 沙箱；aarch64 通过 qemu-user 运行时
+  # 内核不提供 Landlock，会导致所有数据库同步失败。构建环境关闭沙箱，
+  # 并取消下载用户切换，避免 chroot 内无法解析 alpm 用户。
+  if [ -f "$ROOT/etc/pacman.conf" ]; then
+    sed -i \
+      -e 's/^DownloadUser/#DownloadUser/' \
+      -e 's/^#DisableSandboxFilesystem/DisableSandboxFilesystem/' \
+      -e 's/^#DisableSandboxSyscalls/DisableSandboxSyscalls/' \
+      "$ROOT/etc/pacman.conf"
+  fi
   arch-chroot "$ROOT" pacman -Syu --noconfirm --needed \
     base base-devel "${kernel_pkgs[@]}" \
     meson ninja git curl seatd xorg-xwayland foot \
     fcitx5 fcitx5-chinese-addons fcitx5-gtk fcitx5-qt \
     pipewire pipewire-pulse wireplumber iwd wireless-regdb \
     noto-fonts ttf-dejavu xcursor-themes sudo nano polkit openssh \
-    dosfstools e2fsprogs util-linux
+    dosfstools e2fsprogs util-linux scdoc cairo pango
   # 仓库缺少 wvkbd 时，允许直接安装预编译包；未提供时仍尝试仓库安装。
   if [ -n "${KEYNUX_WVKBD_PKG:-}" ]; then
     log "安装预编译屏幕键盘 $KEYNUX_WVKBD_PKG"
@@ -284,6 +309,10 @@ remove_optional_features() {
     "$ROOT/usr/share/applications/com.libretro.RetroArch.desktop" \
     "$ROOT/usr/share/keynux/retroarch-cores"
   rm -rf "$ROOT/home/keynux/.config/retroarch"
+  # 复用旧根文件系统时清除上一轮会话日志、崩溃转储与缓存。
+  rm -rf "$ROOT/home/keynux/.local/state/keynux" \
+    "$ROOT/home/keynux/.cache/keynux" \
+    "$ROOT/home/keynux/.local/share/keynux"
 }
 
 create_user() {
@@ -308,9 +337,19 @@ chown -R keynux:keynux /home/keynux/keynux
 cd /home/keynux/keynux/packages
 rm -rf /var/lib/keynux/repo
 install -d /var/lib/keynux/repo
-for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-cli keynux-system keynux-pkg keynux-panel-firmware keynux-meta; do
+for pkg in wlroots-0.20 wvkbd keynux-wm keynux-session keynux-devices keynux-boot keynux-network keynux-services keynux-power keynux-swap keynux-update keynux-cli keynux-system keynux-pkg keynux-panel-firmware keynux-meta; do
   if [ "${KEYNUX_SKIP_INSTALLED:-0}" = 1 ] && pacman -Q "$pkg" >/dev/null 2>&1; then
     echo "已安装 $pkg，跳过"
+    continue
+  fi
+  # 复用旧根文件系统时，wvkbd 已经由上一版镜像安装，不再重新下载源码。
+  if [ "$pkg" = wvkbd ] && pacman -Q wvkbd >/dev/null 2>&1; then
+    echo "已安装 wvkbd，跳过"
+    continue
+  fi
+  # wlroots 版本未变化，复用旧根文件系统时直接使用已安装包。
+  if [ "$pkg" = wlroots-0.20 ] && pacman -Q wlroots-0.20 >/dev/null 2>&1; then
+    echo "已安装 wlroots-0.20，跳过"
     continue
   fi
   rm -f "$pkg"/"$pkg"-*.pkg.tar.*
@@ -318,6 +357,10 @@ for pkg in wlroots-0.20 keynux-wm keynux-session keynux-devices keynux-boot keyn
   package_file=$(ls -1 "$pkg"/"$pkg"-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -n1)
   pacman -U --noconfirm "$package_file"
 done
+if [ "${KEYNUX_SKIP_OPTIONAL:-0}" = 1 ]; then
+  echo "跳过可选功能包构建"
+  exit 0
+fi
 # 可选功能只进入本地仓库，不安装进基础镜像；应用管理安装时再由 pacman 取包。
 # RetroArch 元包在打包时复制八个核心信息文件，构建期临时安装 libretro-core-info。
 pacman -S --noconfirm --needed libretro-core-info
@@ -334,7 +377,8 @@ done
 # 核心信息已进入元包，基础镜像不保留 libretro-core-info，避免与 PS1 核心文件冲突。
 pacman -Rns --noconfirm libretro-core-info
 INNER
-  arch-chroot "$ROOT" env KEYNUX_SKIP_INSTALLED="${KEYNUX_SKIP_INSTALLED:-0}" bash /home/keynux/keynux/build.sh
+  arch-chroot "$ROOT" env KEYNUX_SKIP_INSTALLED="${KEYNUX_SKIP_INSTALLED:-0}" \
+    KEYNUX_SKIP_OPTIONAL="${KEYNUX_SKIP_OPTIONAL:-0}" bash /home/keynux/keynux/build.sh
 }
 
 install_kernel_package() {
@@ -364,8 +408,8 @@ configure_system() {
     "$ROOT/usr/share/fonts/keynux/KeynuxSans.otf"
   install -Dm644 "$KEYNUX_SRC/data/session/99-keynux-fonts.conf" \
     "$ROOT/etc/fonts/conf.d/99-keynux-fonts.conf"
-  boot_write_fstab "$ROOT" "$PLATFORM_BOOT_LABEL" ||
-    die "写入启动分区挂载配置失败"
+  # /boot 的 fstab 在分区创建后写入，使用 p1 的 PARTUUID，避免卷标
+  # 尚未被 udev 建立时启动挂载超时。
   # 可选功能放在本地仓库，应用管理按需安装，基础镜像不预装。
   if ! grep -q '^\[keynux\]$' "$ROOT/etc/pacman.conf"; then
     cat >> "$ROOT/etc/pacman.conf" <<'EOF'
@@ -375,8 +419,10 @@ SigLevel = Optional TrustAll
 Server = file:///var/lib/keynux/repo
 EOF
   fi
-  arch-chroot "$ROOT" bash -c "
-    pacman -Sy --noconfirm
+  arch-chroot "$ROOT" env KEYNUX_SKIP_BASE_SYNC="${KEYNUX_SKIP_BASE_SYNC:-0}" bash -c "
+    if [ \"\$KEYNUX_SKIP_BASE_SYNC\" != 1 ]; then
+      pacman -Sy --noconfirm
+    fi
     ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
     sed -i 's/^#zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen
     sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
@@ -432,7 +478,12 @@ make_image() {
   cp -a "$ROOT/." "$WORK/mnt/"
 
   ROOT_UUID=$(blkid -s PARTUUID -o value "${LOOP}p2")
+  BOOT_UUID=$(blkid -s PARTUUID -o value "${LOOP}p1")
+  [ -n "$ROOT_UUID" ] || die "无法读取根分区 PARTUUID"
+  [ -n "$BOOT_UUID" ] || die "无法读取启动分区 PARTUUID"
   log "写入引导配置 root=PARTUUID=$ROOT_UUID console=$PLATFORM_BOOT_CONSOLE"
+  boot_write_fstab "$WORK/mnt" "$BOOT_UUID" ||
+    die "写入启动分区挂载配置失败"
 
   KERNEL_IMAGE=$(find "$WORK/mnt/boot" -maxdepth 1 -name 'vmlinuz-*' | head -1)
   if [ -z "$KERNEL_IMAGE" ] && [ -f "$WORK/mnt/boot/Image" ]; then

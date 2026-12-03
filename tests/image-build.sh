@@ -11,7 +11,6 @@ PLATFORM_DIR=$ROOT/data/platforms
 KEYNUX_PLATFORM_DIR=$PLATFORM_DIR
 PLATFORM=$PLATFORM_DIR/allwinner-h700.conf
 VENDOR=$(platform_value "$PLATFORM" dtb_vendor)
-BOOT_LABEL=$(platform_value "$PLATFORM" boot_label)
 BOOT_CONSOLE=$(platform_value "$PLATFORM" boot_console)
 H_ALIASES=$(profile_aliases "$PROFILE_DIR/rg35xx-h.conf")
 H_ALIAS=${H_ALIASES%% *}
@@ -60,9 +59,9 @@ printf 'test-image\n' > "$WORK/root/boot/Image"
 boot_verify "$WORK/root/boot" "$PROFILE_DIR" >/dev/null
 ok "启动分区严格装配校验"
 
-boot_write_fstab "$WORK/root" "$BOOT_LABEL"
-check "写入平台启动卷标" \
-	"$(grep -c "^LABEL=$BOOT_LABEL /boot vfat " "$WORK/root/etc/fstab")" "1"
+boot_write_fstab "$WORK/root" "test-boot-partuuid"
+check "写入启动分区 PARTUUID" \
+	"$(grep -c '^PARTUUID=test-boot-partuuid /boot vfat ' "$WORK/root/etc/fstab")" "1"
 check "启动分区允许系统继续启动" \
 	"$(grep -c 'nofail' "$WORK/root/etc/fstab")" "1"
 
@@ -110,7 +109,7 @@ check "构建读取平台选择" "$(grep -c '^load_platform$' "$ROOT/image/build
 check "构建按平台装配设备树" "$(grep -c 'PROFILE_STAGE' "$ROOT/image/build-image.sh" | awk '{print ($1 > 0)}')" "1"
 check "构建调用启动装配" "$(grep -c 'boot_install "$WORK/mnt"' "$ROOT/image/build-image.sh")" "1"
 check "构建校验启动分区" "$(grep -c 'boot_verify "$WORK/mnt/boot"' "$ROOT/image/build-image.sh")" "1"
-check "构建写入启动挂载" "$(grep -c 'boot_write_fstab "$ROOT"' "$ROOT/image/build-image.sh")" "1"
+check "构建写入启动挂载" "$(grep -c 'boot_write_fstab "$WORK/mnt"' "$ROOT/image/build-image.sh")" "1"
 check "构建产物按平台命名" "$(grep -c 'build/keynux-$PLATFORM.img' "$ROOT/image/build-image.sh")" "1"
 check "启动装配不写死平台" "$(grep -Ec 'sun50i-h700|allwinner' "$ROOT/image/boot-files.sh" || true)" "0"
 check "构建不写死分区几何" "$(grep -Ec 'start=8MiB|size=128MiB|seek=8 ' "$ROOT/image/build-image.sh" || true)" "0"

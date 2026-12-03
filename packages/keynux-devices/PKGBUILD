@@ -1,7 +1,7 @@
 # 平台与机型描述：架构、根文件系统、内核包、设备树、面板与输入参数。
 pkgname=keynux-devices
 pkgver=0.4.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Keynux 平台与机型描述配置"
 arch=('any')
 url="https://keynux.invalid"

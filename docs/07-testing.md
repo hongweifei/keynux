@@ -76,7 +76,7 @@ sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共�
 
 `tests/easytier.sh` 验证 14 项：未配置提示、配置写入与权限、EasyTier 配置校验、服务重启、等待地址、地址查询、停止、开机自启、非法节点地址与未知命令。
 
-`tests/image-build.sh` 验证 39 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、平台 console 与卷标写入、启动分区严格校验、`/boot` 挂载配置、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本读取 `PLATFORM`、按平台装配设备树、输出 `keynux-<platform>.img`、不写死分区几何与卷标。
+`tests/image-build.sh` 验证 44 项：全部机型 id 唯一、DTB 去重收集、平铺与厂商目录安装、别名内容与普通文件属性、平台 console 与卷标写入、启动分区严格校验、`/boot` 的 PARTUUID 挂载配置、缺少设备树时终止装配、跨平台 profile 的 `rockchip` 目录与别名装配、`FDTDIR /dtbs` 配置，以及构建脚本读取 `PLATFORM`、按平台装配设备树、输出 `keynux-<platform>.img`、不写死分区几何与卷标。
 
 `tests/code-layout.sh` 验证 69 项：源码聚合入口存在、领域目录各自维护 `meson.build`、IPC 传输/解析/状态/分发四个单元齐备且职责标记正确、界面公共设施存在、界面目录不再重复定义配色与标签函数、包服务使用共享缓冲区，以及每个 `.c` 文件都在所属目录的 `meson.build` 中登记。
 
@@ -94,7 +94,7 @@ sh tests/code-layout.sh        # 领域构建文件、IPC 边界、界面公共�
 WVKBD=/path/to/wvkbd-mobintl WTYPE=/path/to/wtype tests/smoke.sh
 ```
 
-`wtype` 用于通过 `zwp_virtual_keyboard_v1` 注入实体键盘快捷键，缺失时跳过对应断言；`wvkbd` 缺失时跳过屏幕键盘断言。
+`wtype` 用于通过 `zwp_virtual_keyboard_v1` 注入实体键盘快捷键，缺失时跳过对应断言；`wvkbd` 缺失时跳过屏幕键盘断言。无头渲染需要可写的 `/dev/shm`，容量不足时会在窗口映射阶段失败。排查时设置 `KEYNUX_SMOKE_KEEP=1` 可以保留临时目录、合成器日志与客户端日志。
 
 覆盖 73 项：
 
@@ -186,7 +186,7 @@ sudo KEYNUX_SRC=$PWD ./image/build-image.sh
 | 单元文件 | `systemd-analyze verify keynux.service keynux-boot-recover.service` | 无 error |
 | 分区表 | `sfdisk -d build/keynux-allwinner-h700.img` | 首分区从平台 `boot_offset_mib` 开始，p1 尺寸为 `boot_size_mib` |
 | 文件系统 | `fsck.vfat -n`、`e2fsck -fn` | 无错误 |
-| 启动挂载 | 镜像内 `/etc/fstab` | 平台启动卷标挂载到 `/boot`，带 `nofail` 与超时 |
+| 启动挂载 | 镜像内 `/etc/fstab` | 平台启动分区 PARTUUID 挂载到 `/boot`，带 `nofail` 与 30 秒设备超时 |
 | 引导配置 | 挂载 p1 查看 `extlinux/extlinux.conf` | `LINUX`、`FDTDIR /dtbs`、`root=PARTUUID` 与平台 console 四项与镜像一致，且没有固定 `FDT` |
 | 设备树 | p1 下 `dtbs/` 与 `dtbs/<平台厂商目录>/` | 当前平台四款机型的 `.dtb` 均存在，profile 中的 U-Boot 别名可解析 |
 | 启动事务 | `keynux-boot verify --strict`、`keynux-boot status` | 核心文件与当前平台全部机型 DTB 完整，状态目录可读 |

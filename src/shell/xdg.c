@@ -1,7 +1,9 @@
-/* XDG 与 XWayland 协议接入：窗口、弹层、装饰与 X11 表面生命周期。 */
+/* XDG 与 XWayland 协议接入：窗口、装饰与 X11 表面生命周期。
+ * XDG 弹层由 popup.c 独立承载。 */
 #include "keynux/core.h"
 #include "keynux/focus.h"
 #include "keynux/output.h"
+#include "keynux/role.h"
 #include "keynux/ui.h"
 #include "keynux/view.h"
 #include "keynux/xdg.h"
@@ -17,37 +19,13 @@
 #include <wlr/xwayland.h>
 #include <wlr/util/log.h>
 
-struct kx_popup_configure_task {
-	struct wl_event_source *idle;
-	struct wlr_xdg_surface *xdg_surface;
-};
-
-static void send_popup_configure(void *data) {
-	struct kx_popup_configure_task *task = data;
-	wlr_xdg_surface_schedule_configure(task->xdg_surface);
-	wl_event_source_remove(task->idle);
-	free(task);
-}
-
-static void handle_new_popup_shell(struct wl_listener *listener, void *data) {
-	struct kx_server *server = wl_container_of(listener, server, new_popup);
-	struct wlr_xdg_popup *popup = data;
-	struct kx_popup_configure_task *task = calloc(1, sizeof(*task));
-	if (task == NULL) {
-		return;
-	}
-	task->xdg_surface = popup->base;
-	struct wl_event_loop *loop = wl_display_get_event_loop(server->display);
-	task->idle = wl_event_loop_add_idle(loop, send_popup_configure, task);
-	if (task->idle == NULL) {
-		free(task);
-	}
-}
-
 static void handle_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	struct kx_server *server =
 		wl_container_of(listener, server, new_xdg_toplevel);
 	struct wlr_xdg_toplevel *toplevel = data;
+	wlr_log(WLR_INFO, "新 Wayland 窗口 app_id=%s title=%s",
+		toplevel->app_id != NULL ? toplevel->app_id : "",
+		toplevel->title != NULL ? toplevel->title : "");
 	kx_view_create_xdg(server, toplevel);
 }
 
@@ -134,15 +112,30 @@ static void handle_new_xwayland_surface(struct wl_listener *listener,
 		wl_container_of(listener, server, new_xwayland_surface);
 	struct wlr_xwayland_surface *xsurface = data;
 
+	if (kx_role_is_input_method(xsurface->class, xsurface->title)) {
+		/* XWayland 输入法窗口没有 override_redirect 时同样不能进入布局；
+		 * override_redirect 的表面直接放入输入法层。 */
+		if (xsurface->override_redirect) {
+			kx_view_create_ime_overlay(server, xsurface->surface,
+				xsurface->x, xsurface->y, xsurface->width, xsurface->height);
+			return;
+		}
+	}
 	if (xsurface->override_redirect) {
 		/* 菜单、提示框直接进入场景，不参与标签管理 */
 		if (xsurface->surface != NULL) {
 			struct wlr_scene_tree *tree = wlr_scene_subsurface_tree_create(
 				server->overlay_tree, xsurface->surface);
-			wlr_scene_node_set_position(&tree->node, xsurface->x, xsurface->y);
+			if (tree != NULL) {
+				wlr_scene_node_set_position(&tree->node, xsurface->x,
+					xsurface->y);
+			}
 		}
 		return;
 	}
+	wlr_log(WLR_INFO, "新 X11 窗口 class=%s title=%s",
+		xsurface->class != NULL ? xsurface->class : "",
+		xsurface->title != NULL ? xsurface->title : "");
 	kx_view_create_xwayland(server, xsurface);
 }
 
@@ -163,9 +156,6 @@ void kx_xdg_init(struct kx_server *server) {
 	server->new_xdg_toplevel.notify = handle_new_xdg_toplevel;
 	wl_signal_add(&server->xdg_shell->events.new_toplevel,
 		&server->new_xdg_toplevel);
-	server->new_popup.notify = handle_new_popup_shell;
-	wl_signal_add(&server->xdg_shell->events.new_popup,
-		&server->new_popup);
 
 	server->new_toplevel_decoration.notify = handle_new_toplevel_decoration;
 	wl_signal_add(&server->decoration_manager->events.new_toplevel_decoration,

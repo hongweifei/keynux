@@ -2,6 +2,7 @@
 #include "keynux/layout.h"
 
 #include "keynux/game.h"
+#include "keynux/role.h"
 #include "keynux/ui.h"
 #include "keynux/output.h"
 #include "keynux/view.h"
@@ -19,6 +20,111 @@
 #include <wlr/util/log.h>
 
 static void teardown(struct kx_view *view);
+
+static struct kx_output *view_output(struct kx_view *view) {
+	if (view->output != NULL) {
+		return view->output;
+	}
+	return view->server->focused_output != NULL
+		? view->server->focused_output : view->server->primary_output;
+}
+
+static bool ime_surface_fills_output(struct kx_view *view,
+		struct kx_output *output) {
+	if (view->surface == NULL || output == NULL) {
+		return false;
+	}
+	int width = view->surface->current.width;
+	int height = view->surface->current.height;
+	return width > 0 && height > 0 &&
+		width * 4 >= output->width * 3 &&
+		height * 4 >= output->height * 3;
+}
+
+static void apply_ime_geometry(struct kx_view *view) {
+	struct kx_output *output = view_output(view);
+	if (output == NULL || view->surface == NULL) {
+		wlr_scene_node_set_enabled(&view->tree->node, false);
+		return;
+	}
+	int width = view->surface->current.width;
+	int height = view->surface->current.height;
+	if (width <= 0 || height <= 0) {
+		wlr_scene_node_set_enabled(&view->tree->node, false);
+		return;
+	}
+
+	/* fcitx5 classicui 在缺少弹层承载时会创建铺满输出的窗口。
+	 * 把它隐藏，保留输入法本身的文本提交能力，避免整屏黑层。 */
+	if (ime_surface_fills_output(view, output)) {
+		if (!view->ime_hidden) {
+			wlr_log(WLR_INFO, "输入法窗口 %s 铺满输出，保持隐藏",
+				view->app_id[0] != '\0' ? view->app_id : view->title);
+			view->ime_hidden = true;
+		}
+		wlr_scene_node_set_enabled(&view->tree->node, false);
+		return;
+	}
+
+	view->ime_hidden = false;
+	int bottom = output->height - view->server->osk_height;
+	int x = output->x + (output->width - width) / 2;
+	int y = output->y + bottom - height - 4;
+	if (x < output->x) {
+		x = output->x;
+	}
+	if (y < output->y + KX_BAR_HEIGHT) {
+		y = output->y + KX_BAR_HEIGHT;
+	}
+	view->geom.x = x;
+	view->geom.y = y;
+	view->geom.width = width;
+	view->geom.height = height;
+	wlr_scene_node_set_position(&view->tree->node, x, y);
+	wlr_scene_node_set_enabled(&view->tree->node, true);
+}
+
+void kx_view_refresh_role(struct kx_view *view) {
+	if (view == NULL || view->ime_window) {
+		return;
+	}
+	const char *app_id = view->app_id;
+	const char *title = view->title;
+	if (view->xdg_toplevel != NULL) {
+		app_id = view->xdg_toplevel->app_id;
+		title = view->xdg_toplevel->title;
+	} else if (view->xwayland_surface != NULL) {
+		app_id = view->xwayland_surface->class;
+		title = view->xwayland_surface->title;
+	}
+	if (!kx_role_is_input_method(app_id, title)) {
+		return;
+	}
+
+	view->ime_window = true;
+	view->fullscreen = false;
+	view->floating = false;
+	bool was_mapped = view->mapped;
+	if (view->linked) {
+		kx_layout_remove_view(view->server, view);
+	}
+	if (view->output_linked) {
+		wl_list_remove(&view->output_link);
+		view->output_linked = false;
+	}
+	for (int i = 0; i < 4; i++) {
+		if (view->frame[i] != NULL) {
+			wlr_scene_node_set_enabled(&view->frame[i]->node, false);
+		}
+	}
+	wlr_scene_node_reparent(&view->tree->node, view->server->ime_tree);
+	view->output = view_output(view);
+	view->mapped = was_mapped;
+	apply_ime_geometry(view);
+	wlr_log(WLR_INFO, "识别输入法窗口 %s（%s），移出窗口布局",
+		view->app_id[0] != '\0' ? view->app_id : view->title,
+		view->xdg_toplevel != NULL ? "xdg" : "xwayland");
+}
 
 static void update_title(struct kx_view *view) {
 	const char *title = NULL;
@@ -48,6 +154,11 @@ static void handle_view_map(struct wl_listener *listener, void *data) {
 	}
 	view->mapped = true;
 	update_title(view);
+	kx_view_refresh_role(view);
+	if (view->ime_window) {
+		view->mapped = true;
+		return;
+	}
 	kx_layout_add_view(view->server, view);
 }
 
@@ -58,10 +169,18 @@ static void handle_view_unmap(struct wl_listener *listener, void *data) {
 	}
 	view->mapped = false;
 	kx_layout_remove_view(view->server, view);
+	if (view->ime_window) {
+		wlr_scene_node_set_enabled(&view->tree->node, false);
+	}
 }
 
 static void handle_view_commit(struct wl_listener *listener, void *data) {
 	struct kx_view *view = wl_container_of(listener, view, commit);
+
+	if (view->ime_window) {
+		apply_ime_geometry(view);
+		return;
+	}
 
 	/* 客户端首次提交后才会接受配置，此时下发初始尺寸驱动其映射 */
 	if (!view->configured && view->xdg_toplevel != NULL &&
@@ -79,11 +198,13 @@ static void handle_view_commit(struct wl_listener *listener, void *data) {
 static void handle_view_set_title(struct wl_listener *listener, void *data) {
 	struct kx_view *view = wl_container_of(listener, view, set_title);
 	update_title(view);
+	kx_view_refresh_role(view);
 }
 
 static void handle_view_set_app_id(struct wl_listener *listener, void *data) {
 	struct kx_view *view = wl_container_of(listener, view, set_app_id);
 	update_title(view);
+	kx_view_refresh_role(view);
 }
 
 static void handle_view_request_fullscreen(struct wl_listener *listener,
@@ -152,10 +273,13 @@ static void teardown(struct kx_view *view) {
 		view->xwl_listeners = false;
 	}
 
-	wl_list_remove(&view->map.link);
-	wl_list_remove(&view->unmap.link);
-	wl_list_remove(&view->commit.link);
-	wl_list_remove(&view->destroy.link);
+	if (view->surface_listeners) {
+		wl_list_remove(&view->map.link);
+		wl_list_remove(&view->unmap.link);
+		wl_list_remove(&view->commit.link);
+		wl_list_remove(&view->destroy.link);
+		view->surface_listeners = false;
+	}
 
 	if (view->linked) {
 		view->mapped = false;
@@ -215,10 +339,43 @@ static void common_init(struct kx_view *view, struct kx_server *server) {
 		}
 	}
 
+	if (view->surface == NULL) {
+		return;
+	}
 	wl_signal_add(&view->surface->events.map, &view->map);
 	wl_signal_add(&view->surface->events.unmap, &view->unmap);
 	wl_signal_add(&view->surface->events.commit, &view->commit);
 	wl_signal_add(&view->surface->events.destroy, &view->destroy);
+	view->surface_listeners = true;
+}
+
+void kx_view_create_ime_overlay(struct kx_server *server,
+		struct wlr_surface *surface, int x, int y, int width, int height) {
+	if (server == NULL || surface == NULL) {
+		return;
+	}
+	struct kx_output *output = server->focused_output != NULL
+		? server->focused_output : server->primary_output;
+	struct wlr_scene_tree *tree =
+		wlr_scene_subsurface_tree_create(server->ime_tree, surface);
+	if (tree == NULL) {
+		return;
+	}
+	int surface_width = surface->current.width;
+	int surface_height = surface->current.height;
+	if (surface_width <= 0) {
+		surface_width = width;
+	}
+	if (surface_height <= 0) {
+		surface_height = height;
+	}
+	if (output != NULL && surface_width * 4 >= output->width * 3 &&
+			surface_height * 4 >= output->height * 3) {
+		wlr_scene_node_set_enabled(&tree->node, false);
+		wlr_log(WLR_INFO, "输入法覆盖层铺满输出，保持隐藏");
+		return;
+	}
+	wlr_scene_node_set_position(&tree->node, x, y);
 }
 
 struct kx_view *kx_view_create_xdg(struct kx_server *server,
@@ -285,6 +442,13 @@ struct kx_view *kx_view_create_xwayland(struct kx_server *server,
 }
 
 void kx_view_activate(struct kx_view *view, bool active) {
+	if (view == NULL) {
+		return;
+	}
+	if (view->ime_window) {
+		/* 输入法窗口只显示候选内容，不参与应用焦点与键盘。 */
+		return;
+	}
 	view->active = active;
 	struct kx_output *output = view->output;
 	/* 外接屏进入平铺画布后，非活动窗口仍要保留在场景里 */
@@ -333,6 +497,13 @@ void kx_view_close(struct kx_view *view) {
 }
 
 void kx_view_apply_geometry(struct kx_view *view) {
+	if (view == NULL) {
+		return;
+	}
+	if (view->ime_window) {
+		apply_ime_geometry(view);
+		return;
+	}
 	struct kx_output *output = view->output;
 	if (output == NULL) {
 		return;
